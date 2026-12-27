@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import List
 
 from sw.asm import assemble_file
-from sw.sim import ProtocolSim
+from sw.sim import ProtocolSim, crc_init_value, crc_step_byte
 
 PROGRAMS_DIR = Path(__file__).resolve().parent.parent / "programs"
 
@@ -174,4 +174,125 @@ def test_i2c_controller_program():
     assert rx_bytes == [addr_w, data_w, addr_r]
     # RX FIFO: [ack1=0, ack2=0, ack3=0, slave_read_byte]
     assert list(sim.lanes[0].rx_fifo) == [0x00, 0x00, 0x00, slave_read_byte]
+    assert sim.lanes[0].irq is True
+
+
+# ---------------------------------------------------------------------------
+# Phase 4 stretch protocols (zero RTL changes)
+# ---------------------------------------------------------------------------
+def test_ws2812_cycle_exact_timing():
+    """Verify exact WS2812B 50 ns tick pulse widths (T0H=400ns, T1H=800ns)."""
+    prog = assemble_file(PROGRAMS_DIR / "ws2812.asm")
+    grb_bytes = [0xA5, 0x00, 0xFF]  # mix of 0s, 1s, all-0, all-1
+    sim = ProtocolSim(prog)
+    for b in grb_bytes:
+        assert sim.lanes[0].push_tx(b)
+
+    prev_din = 0
+    high_start = 0
+    high_widths: List[int] = []
+    periods: List[int] = []
+
+    def ws_hook(s: ProtocolSim) -> None:
+        nonlocal prev_din, high_start
+        out, oe = s.get_uio_outputs()
+        din = (out & 1) if (oe & 1) else 0
+        if prev_din == 0 and din == 1:
+            if high_widths:
+                periods.append(s.cycle - high_start)
+            high_start = s.cycle
+        elif prev_din == 1 and din == 0:
+            high_widths.append(s.cycle - high_start)
+        prev_din = din
+
+    # 3 bytes * 8 bits * 25 ticks/bit * 3 clk/tick = 1800 cycles (+ overhead)
+    sim.run(2_100, hook=ws_hook)
+
+    expected_bits = [(b >> i) & 1 for b in grb_bytes for i in range(7, -1, -1)]
+    assert len(high_widths) == len(expected_bits)
+    # div=3 clk/tick => T0H = 8*3 = 24 cycles (400 ns), T1H = 16*3 = 48 cycles (800 ns)
+    expected_high = [48 if bit else 24 for bit in expected_bits]
+    assert high_widths == expected_high
+    # Check bit-to-bit periods within each byte equal 25*3 = 75 cycles (1250 ns = 800 kHz)
+    for byte_idx in range(len(grb_bytes)):
+        base = byte_idx * 8
+        for k in range(7):
+            assert periods[base + k] == 75
+
+
+def test_can_frame_hw_crc15_program():
+    """Verify 1.000 Mbit/s CAN frame bitstream, HW CRC-15/CAN, and live ACK."""
+    prog = assemble_file(PROGRAMS_DIR / "can_frame.asm")
+    payload = [0x12, 0x34, 0x56]
+
+    # Reference CRC-15/CAN (mode 2)
+    expected_crc = crc_init_value(2)
+    for b in payload:
+        expected_crc = crc_step_byte(expected_crc, b, 2)
+
+    sim = ProtocolSim(prog)
+    for b in payload:
+        assert sim.lanes[0].push_tx(b)
+
+    # Sample open-drain CAN bus at 10 ticks/bit * 6 clk/tick = 60 cycles/bit
+    bit_cycles = 60
+    captured_bits: List[int] = []
+    started = False
+    sof_cycle = 0
+    next_sample = 0
+    ack_driven = False
+
+    def can_rx_hook(s: ProtocolSim) -> None:
+        nonlocal started, sof_cycle, next_sample, ack_driven
+        asic_out, asic_oe = s.get_uio_outputs()
+        master_dom = (asic_oe & 1) and not (asic_out & 1)
+        bus = 0 if (master_dom or ack_driven) else 1
+
+        if not started:
+            if bus == 0:
+                started = True
+                sof_cycle = s.cycle
+                next_sample = sof_cycle + bit_cycles // 2
+            return
+
+        bit_num = (s.cycle - sof_cycle) // bit_cycles
+        # Drive dominant ACK during bit 41 (1 SOF + 24 data + 15 CRC + 1 delim = 41)
+        if bit_num == 41:
+            ack_driven = True
+            s.ext_uio_drive_mask = 0x01
+            s.ext_uio_in = 0x00
+        elif ack_driven and bit_num >= 42:
+            ack_driven = False
+            s.ext_uio_drive_mask = 0x00
+
+        if s.cycle == next_sample and len(captured_bits) < 43:
+            captured_bits.append(bus)
+            next_sample += bit_cycles
+
+    sim.run(3_200, hook=can_rx_hook)
+
+    assert len(captured_bits) == 43
+    assert captured_bits[0] == 0  # SOF dominant
+    data_bits = captured_bits[1:25]
+    crc_bits = captured_bits[25:40]
+    crc_delim = captured_bits[40]
+    ack_slot = captured_bits[41]
+    ack_delim = captured_bits[42]
+
+    rx_payload = [
+        sum(data_bits[i * 8 + j] << (7 - j) for j in range(8))
+        for i in range(3)
+    ]
+    rx_crc = sum(crc_bits[j] << (14 - j) for j in range(15))
+
+    assert rx_payload == payload
+    assert rx_crc == expected_crc
+    assert crc_delim == 1
+    assert ack_slot == 0
+    assert ack_delim == 1
+    assert list(sim.lanes[0].rx_fifo) == [
+        expected_crc & 0xFF,
+        (expected_crc >> 8) & 0xFF,
+        0x00,  # sampled dominant ACK
+    ]
     assert sim.lanes[0].irq is True

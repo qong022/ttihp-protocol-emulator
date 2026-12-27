@@ -23,6 +23,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from sw.asm import AssembledProgram, assemble_file  # noqa: E402
+from sw.sim import crc_init_value, crc_step_byte  # noqa: E402
 
 PROGRAMS_DIR = REPO_ROOT / "programs"
 
@@ -352,3 +353,126 @@ async def test_i2c_400khz_controller(dut):
     assert rx_bytes == [addr_w, data_w, addr_r], f"I2C target got: {rx_bytes}"
     got = await spi_read(dut, LANE_BASE[0] + OFF_RX_FIFO, 4)
     assert got == [0x00, 0x00, 0x00, slave_read_byte], f"I2C RX FIFO got: {got}"
+
+
+@cocotb.test()
+async def test_ws2812_pulse_timing(dut):
+    """Stretch protocol: cycle-exact WS2812B 800 kHz timing (zero RTL changes)."""
+    await reset_dut(dut, uio_in=0x00)
+    prog = assemble_file(PROGRAMS_DIR / "ws2812.asm")
+    grb_bytes = [0xA5, 0x00, 0xFF]
+
+    high_widths: List[int] = []
+    periods: List[int] = []
+    stop_mon = False
+
+    async def ws_monitor():
+        cycle = 0
+        prev_din = 0
+        high_start = 0
+        while not stop_mon:
+            await ClockCycles(dut.clk, 1)
+            cycle += 1
+            oe = int(dut.uio_oe.value)
+            out = int(dut.uio_out.value)
+            din = (out & 1) if (oe & 1) else 0
+            if prev_din == 0 and din == 1:
+                if high_widths:
+                    periods.append(cycle - high_start)
+                high_start = cycle
+            elif prev_din == 1 and din == 0:
+                high_widths.append(cycle - high_start)
+            prev_din = din
+
+    mon_task = cocotb.start_soon(ws_monitor())
+    await load_program(dut, prog, start_mask=0x01)
+    await spi_write(dut, LANE_BASE[0] + OFF_TX_FIFO, grb_bytes)
+
+    for _ in range(40):
+        await ClockCycles(dut.clk, 100)
+        if len(high_widths) >= 24:
+            break
+    await ClockCycles(dut.clk, 100)
+    stop_mon = True
+    await mon_task
+
+    expected_bits = [(b >> i) & 1 for b in grb_bytes for i in range(7, -1, -1)]
+    expected_high = [48 if bit else 24 for bit in expected_bits]
+    assert high_widths == expected_high, f"WS2812 pulse widths mismatch: {high_widths}"
+    for byte_idx in range(len(grb_bytes)):
+        base = byte_idx * 8
+        for k in range(7):
+            assert periods[base + k] == 75, f"WS2812 period mismatch at bit {base + k}: {periods[base + k]}"
+
+
+@cocotb.test()
+async def test_can_frame_hw_crc15(dut):
+    """Stretch protocol: 1.000 Mbit/s CAN frame with 1-cycle HW CRC-15/CAN."""
+    await reset_dut(dut, uio_in=0xFF)
+    prog = assemble_file(PROGRAMS_DIR / "can_frame.asm")
+    payload = [0x12, 0x34, 0x56]
+
+    expected_crc = crc_init_value(2)
+    for b in payload:
+        expected_crc = crc_step_byte(expected_crc, b, 2)
+
+    captured_bits: List[int] = []
+    stop_rx = False
+
+    async def can_receiver():
+        bit_cycles = 60
+        cycle = 0
+        started = False
+        sof_cycle = 0
+        next_sample = 0
+        ack_driven = False
+
+        while not stop_rx:
+            await ClockCycles(dut.clk, 1)
+            cycle += 1
+            oe = int(dut.uio_oe.value)
+            out = int(dut.uio_out.value)
+            master_dom = (oe & 1) and not (out & 1)
+            bus = 0 if (master_dom or ack_driven) else 1
+            dut.uio_in.value = 0xFE | bus
+
+            if not started:
+                if bus == 0:
+                    started = True
+                    sof_cycle = cycle
+                    next_sample = sof_cycle + bit_cycles // 2
+                continue
+
+            bit_num = (cycle - sof_cycle) // bit_cycles
+            if bit_num == 41:
+                ack_driven = True
+            elif ack_driven and bit_num >= 42:
+                ack_driven = False
+
+            if cycle == next_sample and len(captured_bits) < 43:
+                captured_bits.append(bus)
+                next_sample += bit_cycles
+
+    rx_task = cocotb.start_soon(can_receiver())
+    await load_program(dut, prog, start_mask=0x01)
+    await spi_write(dut, LANE_BASE[0] + OFF_TX_FIFO, payload)
+
+    for _ in range(50):
+        await ClockCycles(dut.clk, 100)
+        if ((int(dut.uo_out.value) >> 2) & 1) == 1:
+            break
+    await ClockCycles(dut.clk, 100)
+    stop_rx = True
+    await rx_task
+
+    assert len(captured_bits) == 43, f"Expected 43 CAN bits, got {len(captured_bits)}"
+    assert captured_bits[0] == 0, "CAN SOF must be dominant 0"
+    data_bits = captured_bits[1:25]
+    crc_bits = captured_bits[25:40]
+    rx_payload = [sum(data_bits[i * 8 + j] << (7 - j) for j in range(8)) for i in range(3)]
+    rx_crc = sum(crc_bits[j] << (14 - j) for j in range(15))
+    assert rx_payload == payload, f"CAN payload mismatch: {rx_payload} != {payload}"
+    assert rx_crc == expected_crc, f"CAN CRC-15 mismatch: 0x{rx_crc:04X} != 0x{expected_crc:04X}"
+    assert captured_bits[40] == 1 and captured_bits[41] == 0 and captured_bits[42] == 1
+    got = await spi_read(dut, LANE_BASE[0] + OFF_RX_FIFO, 3)
+    assert got == [expected_crc & 0xFF, (expected_crc >> 8) & 0xFF, 0x00]
