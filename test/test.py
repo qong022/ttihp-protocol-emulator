@@ -57,7 +57,7 @@ def _set_spi_pins(dut, cs_n: int, sclk: int, mosi: int, ext_in: int = 0) -> None
 
 
 async def reset_dut(dut, uio_in: int = 0xFF) -> None:
-    clock = Clock(dut.clk, 16667, unit="ps")  # ~60 MHz
+    clock = Clock(dut.clk, 16666, unit="ps")  # ~60 MHz (even ps period for cocotb)
     cocotb.start_soon(clock.start())
     dut.ena.value = 1
     dut.uio_in.value = uio_in
