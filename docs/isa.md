@@ -1,7 +1,7 @@
 # Dual-Lane Deterministic Protocol Engine — ISA & Hardware Specification
 
 **Top module:** `tt_um_sajitgazula_protocol_emu`  
-**Target:** Tiny Tapeout IHP `sg13cmos5l`, `8x4` tiles (~1.0 mm²), **60 MHz** system clock  
+**Target:** Tiny Tapeout IHP `sg13cmos5l`, `8x4` tiles (~1.0 mm²), **50 MHz** system clock  
 **Author:** Sajit Gazula
 
 ---
@@ -10,8 +10,8 @@
 
 The ASIC contains **two independent, cycle-exact protocol lanes** (`Lane 0` and `Lane 1`), each with:
 
-- **64 × 16-bit Instruction Memory (`IMEM`)** — independent read ports so both lanes execute simultaneously with zero contention.
-- **24-bit Fractional Clock Divider (16.8 fixed-point)** — generates exact protocol tick rates from the 60 MHz system clock (e.g., 115200 baud, 9600 baud, 400 kHz I²C, 800 kHz WS2812, 10 Mbit/s Manchester).
+- **32 × 16-bit Instruction Memory (`IMEM`)** (`IMEM_DEPTH = 32` default; parameterized) — independent read ports so both lanes execute simultaneously with zero contention.
+- **24-bit Fractional Clock Divider (16.8 fixed-point)** — generates exact protocol tick rates from the 50 MHz system clock (e.g., 115200 baud, 9600 baud, 400 kHz I²C, 806 kHz WS2812, 1.0 Mbit/s CAN).
 - **8-bit `OSR` (Output Shift Register)** and **8-bit `ISR` (Input Shift Register)** with bit counters (`OSR_CNT`, `ISR_CNT`, range `0..8`) and programmable shift direction (LSB-first / MSB-first).
 - **Two 8-bit scratch / loop counters:** `X`, `Y`.
 - **Two 8-entry × 8-bit synchronous FIFOs:** `TX_FIFO` (host → lane) and `RX_FIFO` (lane → host).
@@ -30,7 +30,7 @@ All state registers reset cleanly on active-low `rst_n` (no `initial` blocks for
 | Pin | Name | Dir | Function |
 |-----|------|-----|----------|
 | `ui_in[0]` | `SPI_CS_N` | In | Host SPI loader chip select (active low) |
-| `ui_in[1]` | `SPI_SCLK` | In | Host SPI loader clock (Mode 0, max ≤ `clk / 8` = 7.5 MHz; recommended ≤ 5 MHz) |
+| `ui_in[1]` | `SPI_SCLK` | In | Host SPI loader clock (Mode 0, max ≤ `clk / 8` = 6.25 MHz; recommended ≤ 5 MHz) |
 | `ui_in[2]` | `SPI_MOSI` | In | Host SPI loader data in (MSB first) |
 | `ui_in[7:3]` | `EXT_IN[4:0]` | In | General-purpose external inputs (selectable by lane crossbar) |
 | `uo_out[0]` | `SPI_MISO` | Out | Host SPI loader data out (MSB first) |
@@ -97,12 +97,12 @@ Average tick period = `div_int + div_frac / 256` system clock cycles (for `div_i
 
 | Protocol Example | Tick Rate | `div_int` | `div_frac` | Error |
 |------------------|-----------|-----------|------------|-------|
-| UART 115200 (8 ticks/bit) | 921.6 kHz | `65` | `27` | 0.001% |
-| UART 9600 (8 ticks/bit) | 76.8 kHz | `781` | `64` | 0.000% |
-| I²C 400 kHz (4 ticks/bit) | 1.6 MHz | `37` | `128` | 0.000% |
-| WS2812 800 kHz (50 ns/tick) | 20.0 MHz | `3` | `0` | 0.000% |
-| Manchester 10 Mbit/s (2 ticks/bit) | 20.0 MHz | `3` | `0` | 0.000% |
-| SPI 7.5 MHz (4 ticks/bit) | 30.0 MHz | `2` | `0` | 0.000% |
+| UART 115200 (8 ticks/bit) | 921.6 kHz | `54` | `65` | 0.0008% |
+| UART 9600 (8 ticks/bit) | 76.8 kHz | `651` | `11` | 0.0003% |
+| I²C 400 kHz (5 ticks/bit) | 2.0 MHz | `25` | `0` | 0.000% |
+| WS2812 806 kHz (40 ns/tick) | 25.0 MHz | `2` | `0` | 0.000% |
+| CAN 1.000 Mbit/s (10 ticks/bit) | 10.0 MHz | `5` | `0` | 0.000% |
+| SPI 3.33 MHz (5 ticks/bit) | 16.67 MHz | `3` | `0` | 0.000% |
 
 ---
 

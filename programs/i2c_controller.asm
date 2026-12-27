@@ -1,108 +1,71 @@
 ; =============================================================================
-; I2C Controller (400 kHz Fast-Mode, Open-Drain)
+; Compact I2C Controller (400 kHz Fast-Mode, Open-Drain, 30 words <= 32)
 ;   uio[0] = SCL (L0_0, open-drain)
 ;   uio[1] = SDA (L0_1, open-drain)
 ;
-; Clocking at 60 MHz:
-;   4 ticks/bit => 1.6 MHz tick rate
-;   60,000,000 / 1,600,000 = 37.5 => div_int = 37, div_frac = 128 (0.000% err)
+; Clocking at 50 MHz:
+;   5 ticks/bit => 2.0 MHz tick rate
+;   50,000,000 / 2,000,000 = 25.000 => div_int = 25, div_frac = 0 (0.000% err)
 ;
-; Transaction sequence (3 bytes from host TX FIFO: [addr_w, data_w, addr_r]):
-;   START -> addr_w -> ACK -> data_w -> ACK -> rSTART -> addr_r -> ACK
-;         -> read byte -> NACK -> STOP -> IRQ
+; Unified open-drain shift loop handles both WRITE and READ (shifting out 0xFF
+; releases SDA Hi-Z so IN samples the target byte!).
 ;
-; Host RX FIFO receives 4 bytes: [ack_addr_w, ack_data_w, ack_addr_r, read_byte]
-;   (ACK bytes are 0x00 for ACK, 0x01 for NACK.)
+; Host pushes 4 bytes to TX FIFO: [addr_w, data_w, addr_r, 0xFF]
+; Sequence: START -> addr_w -> ACK -> data_w -> ACK -> rSTART -> addr_r -> ACK
+;         -> READ -> NACK -> STOP -> IRQ
+;
+; Host RX FIFO receives 8 bytes:
+;   [addr_w_echo, ack1, data_w_echo, ack2, addr_r_echo, ack3, read_byte, nack]
 ; =============================================================================
 
 .xbar od_mask=0x03, uio0=L0_0, uio1=L0_1
 
 .lane 0
-  .div 37, 128
+  .div 25, 0
   .cfg shift_out=MSB, shift_in=MSB, sync_bypass=0, irq_en=1
   .in  in0=UIO1, in1=UIO0
 
-  ; Idle bus: preload released state BEFORE enabling open-drain drivers
-  SET val, 0x3, 0x3
-  SET oe,  0x3, 0x3 [2]
+  SET val, 0x3, 0x3       ; preload released Hi-Z glitch-free
+  SET oe,  0x3, 0x3 [1]   ; enable open-drain SCL/SDA
+  LDI Y, 3                ; 4 phases: Y=3(addr_w), 2(data_w), 1(addr_r), 0(READ)
 
-  ; Wait for slave address (write)
-  PULL blk osr
-
-  ; START condition: SDA falling while SCL high
-  SET val, 0x2, 0x0 [1]
-  SET val, 0x1, 0x0 [1]
-
-  ; --- Transmit byte 1: addr_w ---
-  LDI X, 7
-tx1_bit:
-  OUT pin1, 1
-  SET val, 0x1, 0x1 [1]
-  SET val, 0x1, 0x0
-  JMP X--, tx1_bit
-  ; Sample ACK1
-  SET val, 0x2, 0x2       ; release SDA
-  SET val, 0x1, 0x1       ; SCL high
-  IN  in0, 1              ; sample SDA (0=ACK, 1=NACK)
-  SET val, 0x1, 0x0       ; SCL low
-  PUSH isr
-
-  ; --- Transmit byte 2: data_w ---
-  PULL blk osr
-  LDI X, 7
-tx2_bit:
-  OUT pin1, 1
-  SET val, 0x1, 0x1 [1]
-  SET val, 0x1, 0x0
-  JMP X--, tx2_bit
-  ; Sample ACK2
-  SET val, 0x2, 0x2
-  SET val, 0x1, 0x1
-  IN  in0, 1
-  SET val, 0x1, 0x0
-  PUSH isr
-
-  ; --- Repeated START ---
-  SET val, 0x2, 0x2       ; release SDA high
-  SET val, 0x1, 0x1 [1]   ; release SCL high
-  SET val, 0x2, 0x0 [1]   ; SDA falling while SCL high
+start_cond:
+  SET val, 0x1, 0x1 [1]   ; ensure SCL high (SDA already released)
+  SET val, 0x2, 0x0 [1]   ; SDA falling while SCL high (START / rSTART)
   SET val, 0x1, 0x0 [1]   ; SCL low
 
-  ; --- Transmit byte 3: addr_r ---
-  PULL blk osr
-  LDI X, 7
-tx3_bit:
-  OUT pin1, 1
-  SET val, 0x1, 0x1 [1]
-  SET val, 0x1, 0x0
-  JMP X--, tx3_bit
-  ; Sample ACK3
-  SET val, 0x2, 0x2
-  SET val, 0x1, 0x1
-  IN  in0, 1
-  SET val, 0x1, 0x0
-  PUSH isr
-
-  ; --- Read 1 byte from target ---
-  SET val, 0x2, 0x2       ; release SDA for target drive
-  LDI X, 7
-rd_bit:
+tx_rx_byte:
+  PULL blk osr            ; next byte (0xFF keeps SDA released for READ)
+  LDI X, 7                ; 8 bits (MSB first)
+bit_loop:
+  OUT pin1, 1             ; drive SDA (1 = release Hi-Z in open-drain)
   SET val, 0x1, 0x1       ; SCL high
-  IN  in0, 1              ; sample SDA MSB-first
+  IN  in0, 1              ; sample SDA (echo on W, target byte on R)
   SET val, 0x1, 0x0       ; SCL low
-  JMP X--, rd_bit
-  PUSH isr
+  JMP X--, bit_loop
+  PUSH isr                ; push byte (on R: exact target read byte)
 
-  ; Send NACK (SDA released high)
-  SET val, 0x2, 0x2
-  SET val, 0x1, 0x1 [1]
-  SET val, 0x1, 0x0
+  ; 9th clock: ACK (target drives 0) or NACK (master releases 1)
+  SET val, 0x2, 0x2       ; release SDA (stays high for rSTART too)
+  SET val, 0x1, 0x1       ; SCL high
+  IN  in0, 1              ; sample ACK (0) / NACK (1)
+  SET val, 0x1, 0x0       ; SCL low
+  PUSH isr                ; push ACK/NACK byte
 
-  ; --- STOP condition: SDA rising while SCL high ---
+  JMP Y--, phase_chk      ; 3->2, 2->1, 1->0 -> phase_chk; 0 -> STOP
+
+  ; STOP condition: SDA rising while SCL high
   SET val, 0x2, 0x0
   SET val, 0x1, 0x1 [1]
   SET val, 0x2, 0x2 [1]
-
   IRQ set
 done:
   JMP done
+
+phase_chk:
+  MOV X, Y                ; X=2 (after addr_w), X=1 (after data_w), X=0 (after addr_r)
+  JMP X--, phase_wr       ; X=2->1 or X=1->0 -> phase_wr; X=0 -> READ
+  JMP tx_rx_byte          ; after addr_r -> READ (0xFF)
+phase_wr:
+  JMP X--, tx_rx_byte     ; after addr_w (X=1) -> data_w; after data_w (X=0) -> rSTART
+  JMP start_cond          ; after data_w -> repeated START

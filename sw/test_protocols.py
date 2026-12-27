@@ -87,7 +87,8 @@ def test_i2c_controller_program():
     slave_read_byte = 0xC7
 
     sim = ProtocolSim(prog)
-    for b in (addr_w, data_w, addr_r):
+    # 4th byte 0xFF keeps open-drain SDA released so target drives read byte
+    for b in (addr_w, data_w, addr_r, 0xFF):
         assert sim.lanes[0].push_tx(b)
 
     # Behavioral Open-Drain I2C Target connected to uio[0]=SCL, uio[1]=SDA
@@ -172,8 +173,10 @@ def test_i2c_controller_program():
     sim.run(12_000, hook=i2c_slave_hook)
     assert events == ["START", "START", "NACK", "STOP"]
     assert rx_bytes == [addr_w, data_w, addr_r]
-    # RX FIFO: [ack1=0, ack2=0, ack3=0, slave_read_byte]
-    assert list(sim.lanes[0].rx_fifo) == [0x00, 0x00, 0x00, slave_read_byte]
+    # RX FIFO: [addr_w_echo, ack1, data_w_echo, ack2, addr_r_echo, ack3, read_byte, nack]
+    assert list(sim.lanes[0].rx_fifo) == [
+        addr_w, 0x00, data_w, 0x00, addr_r, 0x00, slave_read_byte, 0x01
+    ]
     assert sim.lanes[0].irq is True
 
 
@@ -181,7 +184,7 @@ def test_i2c_controller_program():
 # Phase 4 stretch protocols (zero RTL changes)
 # ---------------------------------------------------------------------------
 def test_ws2812_cycle_exact_timing():
-    """Verify exact WS2812B 50 ns tick pulse widths (T0H=400ns, T1H=800ns)."""
+    """Verify exact WS2812B 40 ns tick pulse widths @ 50 MHz (T0H=400ns, T1H=800ns)."""
     prog = assemble_file(PROGRAMS_DIR / "ws2812.asm")
     grb_bytes = [0xA5, 0x00, 0xFF]  # mix of 0s, 1s, all-0, all-1
     sim = ProtocolSim(prog)
@@ -205,19 +208,19 @@ def test_ws2812_cycle_exact_timing():
             high_widths.append(s.cycle - high_start)
         prev_din = din
 
-    # 3 bytes * 8 bits * 25 ticks/bit * 3 clk/tick = 1800 cycles (+ overhead)
-    sim.run(2_100, hook=ws_hook)
+    # 3 bytes * 8 bits * 31 ticks/bit * 2 clk/tick = 1488 cycles (+ overhead)
+    sim.run(1_800, hook=ws_hook)
 
     expected_bits = [(b >> i) & 1 for b in grb_bytes for i in range(7, -1, -1)]
     assert len(high_widths) == len(expected_bits)
-    # div=3 clk/tick => T0H = 8*3 = 24 cycles (400 ns), T1H = 16*3 = 48 cycles (800 ns)
-    expected_high = [48 if bit else 24 for bit in expected_bits]
+    # div=2 clk/tick @ 50 MHz => T0H = 10*2 = 20 cycles (400 ns), T1H = 20*2 = 40 cycles (800 ns)
+    expected_high = [40 if bit else 20 for bit in expected_bits]
     assert high_widths == expected_high
-    # Check bit-to-bit periods within each byte equal 25*3 = 75 cycles (1250 ns = 800 kHz)
+    # Bit-to-bit periods within each byte equal 31*2 = 62 cycles (1240 ns)
     for byte_idx in range(len(grb_bytes)):
         base = byte_idx * 8
         for k in range(7):
-            assert periods[base + k] == 75
+            assert periods[base + k] == 62
 
 
 def test_can_frame_hw_crc15_program():
@@ -234,8 +237,8 @@ def test_can_frame_hw_crc15_program():
     for b in payload:
         assert sim.lanes[0].push_tx(b)
 
-    # Sample open-drain CAN bus at 10 ticks/bit * 6 clk/tick = 60 cycles/bit
-    bit_cycles = 60
+    # Sample open-drain CAN bus at 10 ticks/bit * 5 clk/tick = 50 cycles/bit @ 50 MHz
+    bit_cycles = 50
     captured_bits: List[int] = []
     started = False
     sof_cycle = 0

@@ -3,13 +3,13 @@
 ;   Lane 0: TX on uio[0] (and mirrored on uo_out[4])
 ;   Lane 1: RX from internal loopback L0_LOOP (set in0=UIO0 for external pin)
 ;
-; Clocking at 60 MHz:
+; Clocking at 50 MHz:
 ;   8 ticks/bit => 921.6 kHz tick rate
-;   60,000,000 / 921,600 = 65.104167 => div_int = 65, div_frac = 27 (0.001% err)
+;   50,000,000 / 921,600 = 54.253472 => div_int = 54, div_frac = 65 (0.0008% err)
 ; =============================================================================
 
-.const UART_DIV_INT   65
-.const UART_DIV_FRAC  27
+.const UART_DIV_INT   54
+.const UART_DIV_FRAC  65
 
 .xbar od_mask=0x00, uio0=L0_0, uio4=L1_0
 

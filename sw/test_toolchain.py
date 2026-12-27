@@ -31,7 +31,7 @@ from sw.sim import (
 def test_encode_and_disassemble_all_opcodes():
     src = """
     .lane 0
-    start:
+    start0:
         NOP
         NOP [7]
         WAIT 0, in0, edge [3]
@@ -47,14 +47,16 @@ def test_encode_and_disassemble_all_opcodes():
         PUSH crc_hi [1]
         PULL ifempty blk osr
         PULL y
-        JMP start
-        JMP X--, start
-        JMP Y--, start
-        JMP X==0, start
-        JMP in0, start
-        JMP in1, start
-        JMP !txe, start
-        JMP osr, start
+        JMP start0
+        JMP X--, start0
+        JMP Y--, start0
+        JMP X==0, start0
+        JMP in0, start0
+    .lane 1
+    start1:
+        JMP in1, start1
+        JMP !txe, start1
+        JMP osr, start1
         MOV X, Y, inv [5]
         MOV OSR, ISR, rev
         MOV Y, CRC_LO, inc
@@ -71,13 +73,14 @@ def test_encode_and_disassemble_all_opcodes():
         IRQ wait
     """
     prog = assemble(src)
-    words = prog.lanes[0].words
-    assert len(words) == 37
-    # Every instruction disassembles cleanly and re-assembles identically
-    dis_lines = [disassemble(w) for w in words]
-    re_src = ".lane 0\n" + "\n".join(dis_lines)
-    re_prog = assemble(re_src)
-    assert re_prog.lanes[0].words == words
+    assert len(prog.lanes[0].words) == 20
+    assert len(prog.lanes[1].words) == 17
+    for lane_idx in (0, 1):
+        words = prog.lanes[lane_idx].words
+        dis_lines = [disassemble(w) for w in words]
+        re_src = f".lane {lane_idx}\n" + "\n".join(dis_lines)
+        re_prog = assemble(re_src)
+        assert re_prog.lanes[lane_idx].words == words
 
 
 def test_assembler_constants_labels_and_metadata():
@@ -121,7 +124,7 @@ def test_assembler_constants_labels_and_metadata():
         "SET bad, 1, 1",
         "OUT pin0, 9",
         "LDI X, 256",
-        "JMP 64",
+        "JMP 32",
         "dup:\nNOP\ndup:\nNOP",
         ".div 70000, 0",
         ".lane 2\nNOP",

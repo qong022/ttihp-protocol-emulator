@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-IMEM_DEPTH = 64
+IMEM_DEPTH = 32
 
 # ---------------------------------------------------------------------------
 # Opcode constants (match docs/isa.md section 4)

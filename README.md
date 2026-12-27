@@ -2,7 +2,7 @@
 
 # Dual-Lane Deterministic Protocol Emulator
 
-A compact, cycle-exact, post-silicon programmable protocol ASIC built for the **Jane Street × Tiny Tapeout Protocol Emulator ASIC Competition** on **IHP 130nm `sg13cmos5l`** (`8x4` tiles, ~1.0 mm², **60 MHz** target clock).
+A compact, cycle-exact, post-silicon programmable protocol ASIC built for the **Jane Street × Tiny Tapeout Protocol Emulator ASIC Competition** on **IHP 130nm `sg13cmos5l`** (`8x4` tiles, ~1.0 mm², **50 MHz** target clock).
 
 - **Top module:** `tt_um_sajitgazula_protocol_emu`
 - **Author:** Sajit Gazula
@@ -18,8 +18,8 @@ Instead of a bloated general-purpose CPU with unpredictable branch/bus jitter, t
 ```mermaid
 flowchart LR
     HOST["Host MCU (RP2350)\nSPI Mode 0"] -->|"CS_N, SCLK, MOSI / MISO"| SPI["spi_loader.v\n(2-FF Synced)"]
-    SPI -->|"IMEM, Config, TX/RX FIFOs"| L0["protocol_lane.v\nLane 0 (64x16 IMEM\n16.8 Div, CRC, 8B FIFOs)"]
-    SPI -->|"IMEM, Config, TX/RX FIFOs"| L1["protocol_lane.v\nLane 1 (64x16 IMEM\n16.8 Div, CRC, 8B FIFOs)"]
+    SPI -->|"IMEM, Config, TX/RX FIFOs"| L0["protocol_lane.v\nLane 0 (32x16 IMEM\n16.8 Div, CRC, 8B FIFOs)"]
+    SPI -->|"IMEM, Config, TX/RX FIFOs"| L1["protocol_lane.v\nLane 1 (32x16 IMEM\n16.8 Div, CRC, 8B FIFOs)"]
     L0 <-->|"SYNC / PEER_IRQ"| L1
     L0 --> XBAR["pin_crossbar.v\n(Open-Drain + 2-FF Sync)"]
     L1 --> XBAR
@@ -28,8 +28,8 @@ flowchart LR
 
 ### Key Hardware Features
 - **2 Independent Protocol Lanes:** Simultaneous execution with zero contention (e.g., full-duplex 115200 baud UART TX + RX, or I²C controller + sniffer).
-- **Parameterized `IMEM_DEPTH`:** Default **64 × 16-bit instructions per lane** (1-line parameter drop to `32` if GDS utilization needs headroom).
-- **16.8 Fixed-Point Fractional Clock Divider (per lane):** Generates exact baud/bit rates from 60 MHz (`115200` baud: 0.001% error; `9600` baud: 0.000%; `400 kHz` I²C: 0.000%; `800 kHz` WS2812: 50 ns ticks; `1.000 Mbit/s` CAN: 100 ns ticks).
+- **Parameterized `IMEM_DEPTH`:** Default **32 × 16-bit instructions per lane** (optimized for clean routing on IHP 130nm's 5-metal stack; expandable via parameter).
+- **16.8 Fixed-Point Fractional Clock Divider (per lane):** Generates exact baud/bit rates from 50 MHz (`115200` baud: 0.0008% error; `400 kHz` I²C: 0.000%; `806 kHz` WS2812: 40 ns ticks; `1.000 Mbit/s` CAN: 100 ns ticks).
 - **Single-Cycle Hardware CRC Engine (per lane):** Supports **CRC-8** (`0x07`), **CRC-16-CCITT** (`0x1021`), **CRC-15/CAN** (`0x4599`), and **CRC-8/MAXIM / 1-Wire** (`0x8C` reflected).
 - **Pin Crossbar & Hardware Open-Drain:** Remaps any lane signal to `uio[7:0]` with per-pin open-drain masking (`OD_MASK`), configurable 2-FF input synchronizer / bypass, and internal loopback channels.
 - **Deterministic Inter-Lane Sync:** Sticky `SYNC` pulse/wait mechanism allows lanes with different clock dividers to coordinate cleanly.
@@ -65,7 +65,7 @@ See [docs/isa.md](docs/isa.md) for full bitfields, shift directions, and the SPI
 | Pin | Name | Dir | Function |
 |-----|------|-----|----------|
 | `ui_in[0]` | `SPI_CS_N` | In | Host SPI loader chip select (active low) |
-| `ui_in[1]` | `SPI_SCLK` | In | Host SPI loader clock (Mode 0, max ≤ 7.5 MHz; recommended ≤ 5 MHz) |
+| `ui_in[1]` | `SPI_SCLK` | In | Host SPI loader clock (Mode 0, max ≤ 6.25 MHz; recommended ≤ 5 MHz) |
 | `ui_in[2]` | `SPI_MOSI` | In | Host SPI loader data in (MSB first) |
 | `ui_in[7:3]` | `EXT_IN[4:0]` | In | General-purpose crossbar inputs (`ui_in[5]` also feeds `SYNC_IN`) |
 | `uo_out[0]` | `SPI_MISO` | Out | Host SPI loader data out (MSB first) |
@@ -80,13 +80,13 @@ See [docs/isa.md](docs/isa.md) for full bitfields, shift directions, and the SPI
 
 ## Implemented Protocol Library (5 Protocols, Zero RTL Changes)
 
-| Program | Category | Lane Usage (IMEM / 64) | Clocking @ 60 MHz | Key Feature Proven |
+| Program | Category | Lane Usage (IMEM / 32) | Clocking @ 50 MHz | Key Feature Proven |
 |---------|----------|------------------------|-------------------|--------------------|
-| [uart_tx_rx.asm](programs/uart_tx_rx.asm) | Mandatory | L0: `9`, L1: `10` | `div=65, 27` (115200 baud, 0.001% err) | Dual-lane simultaneous full-duplex TX+RX |
-| [spi_controller.asm](programs/spi_controller.asm) | Mandatory | L0: `14` | `div=3, 0` (4.0 MHz Mode 0) | Full-duplex MSB-first TX/RX with glitch-free `CS_N` |
-| [i2c_controller.asm](programs/i2c_controller.asm) | Mandatory | L0: `56` | `div=37, 128` (400.00 kHz) | Open-drain START, W+ACK, rSTART, R+NACK, STOP |
-| [ws2812.asm](programs/ws2812.asm) | Stretch | L0: `15` | `div=3, 0` (50 ns ticks, 800 kHz) | Exact `400/850 ns` (0) & `800/450 ns` (1) pulses |
-| [can_frame.asm](programs/can_frame.asm) | Stretch | L0: `44` | `div=6, 0` (1.000 Mbit/s) | Live 1-cycle HW CRC-15/CAN + open-drain ACK |
+| [uart_tx_rx.asm](programs/uart_tx_rx.asm) | Mandatory | L0: `9`, L1: `10` | `div=54, 65` (115200 baud, 0.0008% err) | Dual-lane simultaneous full-duplex TX+RX |
+| [spi_controller.asm](programs/spi_controller.asm) | Mandatory | L0: `14` | `div=3, 0` (3.33 MHz Mode 0) | Full-duplex MSB-first TX/RX with glitch-free `CS_N` |
+| [i2c_controller.asm](programs/i2c_controller.asm) | Mandatory | L0: `30` | `div=25, 0` (400.00 kHz) | Unified OD loop: START, W+ACK, rSTART, R+NACK, STOP |
+| [ws2812.asm](programs/ws2812.asm) | Stretch | L0: `19` | `div=2, 0` (40 ns ticks, 806 kHz) | Exact `400/840 ns` (0) & `800/440 ns` (1) pulses |
+| [can_frame.asm](programs/can_frame.asm) | Stretch | L0: `32` | `div=5, 0` (1.000 Mbit/s) | Live 1-cycle HW CRC-15/CAN + open-drain ACK |
 
 ---
 
@@ -96,7 +96,7 @@ See [docs/isa.md](docs/isa.md) for full bitfields, shift directions, and the SPI
 |-------|---------|--------|-------|
 | Python Toolchain & Golden Model | `python -m pytest -v` | **30 / 30 passed** | All 12 opcodes, round-trip disasm, 4 CRC vectors (`0xF4`, `0x29B1`, `0x059E`, `0xA1`), fractional divider, FIFO blocking, inter-lane sync, open-drain crossbar, and all 5 protocol programs end-to-end |
 | RTL + GL Simulation (`cocotb` 2.1.0 + Icarus) | GitHub Actions `test.yaml` & `gds.yaml` | **Ready (push `main` to run)** | 6 GL-safe tests (`CHIP_ID`/regs, UART 115200, SPI Mode 0, I²C 400 kHz, WS2812B, CAN CRC-15) driving strictly top-level pins & SPI loader |
-| IHP 130nm GDS Build & Precheck | GitHub Actions `gds.yaml` | **Ready (push `main` to run)** | `ihp-sg13cmos5l`, `8x4` tiles, `CLOCK_PERIOD: 16.67` ns (60 MHz), `RUN_LINTER: 1` |
+| IHP 130nm GDS Build & Precheck | GitHub Actions `gds.yaml` | **Ready (push `main` to run)** | `ihp-sg13cmos5l`, `8x4` tiles, `CLOCK_PERIOD: 20` ns (50 MHz), `IMEM_DEPTH=32`, `RUN_LINTER: 1` |
 
 ---
 

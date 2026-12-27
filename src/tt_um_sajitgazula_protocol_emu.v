@@ -9,7 +9,7 @@
 `default_nettype none
 
 module tt_um_sajitgazula_protocol_emu #(
-    parameter IMEM_DEPTH = 64
+    parameter IMEM_DEPTH = 32
 ) (
     input  wire [7:0] ui_in,    // [0]=SPI_CS_N, [1]=SPI_SCLK, [2]=SPI_MOSI, [7:3]=EXT_IN[4:0]
     output wire [7:0] uo_out,   // [0]=SPI_MISO, [1]=IRQ_N, [2]=L0_IRQ, [3]=L1_IRQ, [7:4]={L1[1:0],L0[1:0]}
@@ -17,7 +17,7 @@ module tt_um_sajitgazula_protocol_emu #(
     output wire [7:0] uio_out,  // Bidirectional output path
     output wire [7:0] uio_oe,   // Bidirectional output enable (active high)
     input  wire       ena,      // Always 1 when powered
-    input  wire       clk,      // 60 MHz system clock
+    input  wire       clk,      // 50 MHz system clock
     input  wire       rst_n     // Active-low reset
 );
 

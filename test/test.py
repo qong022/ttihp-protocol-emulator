@@ -57,7 +57,7 @@ def _set_spi_pins(dut, cs_n: int, sclk: int, mosi: int, ext_in: int = 0) -> None
 
 
 async def reset_dut(dut, uio_in: int = 0xFF) -> None:
-    clock = Clock(dut.clk, 16666, unit="ps")  # ~60 MHz (even ps period for cocotb)
+    clock = Clock(dut.clk, 20000, unit="ps")  # 50 MHz (even ps period)
     cocotb.start_soon(clock.start())
     dut.ena.value = 1
     dut.uio_in.value = uio_in
@@ -156,10 +156,10 @@ async def test_spi_loader_chip_id_and_regs(dut):
     got_xbar = await spi_read(dut, REG_XBAR_OD_MASK, 5)
     assert got_xbar == expected_xbar, f"Crossbar mismatch: {got_xbar} != {expected_xbar}"
 
-    # Write & read back Lane 0 divider registers
-    await spi_write(dut, LANE_BASE[0] + OFF_DIV_INT_LO, [65, 0, 27])
+    # Write & read back Lane 0 divider registers (50 MHz 115200 baud)
+    await spi_write(dut, LANE_BASE[0] + OFF_DIV_INT_LO, [54, 0, 65])
     got_div = await spi_read(dut, LANE_BASE[0] + OFF_DIV_INT_LO, 3)
-    assert got_div == [65, 0, 27], f"Divider mismatch: {got_div}"
+    assert got_div == [54, 0, 65], f"Divider mismatch: {got_div}"
 
     # Verify version field in IRQ_STATUS[7:6] == 2'b01
     irq_stat = (await spi_read(dut, REG_IRQ_STATUS, 1))[0]
@@ -339,7 +339,7 @@ async def test_i2c_400khz_controller(dut):
 
     slave_task = cocotb.start_soon(i2c_target_model())
     await load_program(dut, prog, start_mask=0x01)
-    await spi_write(dut, LANE_BASE[0] + OFF_TX_FIFO, [addr_w, data_w, addr_r])
+    await spi_write(dut, LANE_BASE[0] + OFF_TX_FIFO, [addr_w, data_w, addr_r, 0xFF])
 
     for _ in range(80):
         await ClockCycles(dut.clk, 200)
@@ -351,8 +351,10 @@ async def test_i2c_400khz_controller(dut):
 
     assert events == ["START", "START", "NACK", "STOP"], f"I2C events: {events}"
     assert rx_bytes == [addr_w, data_w, addr_r], f"I2C target got: {rx_bytes}"
-    got = await spi_read(dut, LANE_BASE[0] + OFF_RX_FIFO, 4)
-    assert got == [0x00, 0x00, 0x00, slave_read_byte], f"I2C RX FIFO got: {got}"
+    got = await spi_read(dut, LANE_BASE[0] + OFF_RX_FIFO, 8)
+    assert got == [addr_w, 0x00, data_w, 0x00, addr_r, 0x00, slave_read_byte, 0x01], (
+        f"I2C RX FIFO got: {got}"
+    )
 
 
 @cocotb.test()
@@ -397,12 +399,12 @@ async def test_ws2812_pulse_timing(dut):
     await mon_task
 
     expected_bits = [(b >> i) & 1 for b in grb_bytes for i in range(7, -1, -1)]
-    expected_high = [48 if bit else 24 for bit in expected_bits]
+    expected_high = [40 if bit else 20 for bit in expected_bits]
     assert high_widths == expected_high, f"WS2812 pulse widths mismatch: {high_widths}"
     for byte_idx in range(len(grb_bytes)):
         base = byte_idx * 8
         for k in range(7):
-            assert periods[base + k] == 75, f"WS2812 period mismatch at bit {base + k}: {periods[base + k]}"
+            assert periods[base + k] == 62, f"WS2812 period mismatch at bit {base + k}: {periods[base + k]}"
 
 
 @cocotb.test()
@@ -420,7 +422,7 @@ async def test_can_frame_hw_crc15(dut):
     stop_rx = False
 
     async def can_receiver():
-        bit_cycles = 60
+        bit_cycles = 50
         cycle = 0
         started = False
         sof_cycle = 0
