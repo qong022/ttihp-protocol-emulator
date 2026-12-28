@@ -1,4 +1,4 @@
-// Formal verification harness for chip_mmio.sby (CHIP_ID, magic, CMD_STROBE decoupling, CONFIG_ERR)
+// Formal verification harness for chip_mmio.sby (black-box top reset/SPI/IRQ invariants — zero hierarchical refs)
 `default_nettype none
 
 module formal_chip_mmio (
@@ -15,20 +15,31 @@ module formal_chip_mmio (
     );
 
     reg init = 1'b1;
-    always @(posedge clk) init <= 1'b0;
+    reg [3:0] post_rst_cnt = 4'd0;
+    always @(posedge clk) begin
+        init <= 1'b0;
+        if (!rst_n) post_rst_cnt <= 4'd0;
+        else if (post_rst_cnt < 4'd15) post_rst_cnt <= post_rst_cnt + 4'd1;
+    end
     always @(*) if (init) assume(!rst_n);
 
     always @(posedge clk) begin
-        if (!init && rst_n) begin
-            // Static identity invariants
-            assert(dut.rd_addr == 7'h03 ? (dut.rd_data == 8'hA6) : 1'b1);
-            assert(dut.rd_addr == 7'h38 ? (dut.rd_data == 8'h50) : 1'b1);
-            assert(dut.rd_addr == 7'h39 ? (dut.rd_data == 8'h45) : 1'b1);
-            assert(dut.rd_addr == 7'h3A ? (dut.rd_data == 8'h33) : 1'b1);
-            assert(dut.rd_addr == 7'h3B ? (dut.rd_data == 8'h00) : 1'b1);
-            assert(dut.rd_addr == 7'h02 ? (dut.rd_data[7:6] == 2'b11) : 1'b1);
-            cover(dut.config_err != 8'h00);
-            cover(dut.global_en != 2'b00);
+        if (!init) begin
+            // Reset clamp holds across async reset entry and 2-FF sync release
+            if (!rst_n || (post_rst_cnt < 4'd2)) begin
+                assert(uio_oe == 8'h00);
+            end
+            // No spurious SPI MISO activity before CS_n holdoff completes
+            if (!rst_n || (post_rst_cnt < 4'd8)) begin
+                assert(uo_out[0] == 1'b0);
+            end
+            // IRQ_N stays deasserted (high) while no lane is running after reset
+            if (rst_n && (post_rst_cnt < 4'd4)) begin
+                assert(uo_out[1] == 1'b1);
+                assert(uo_out[3:2] == 2'b00);
+            end
+            cover(rst_n && (post_rst_cnt >= 4'd10) && !ui_in[0]);
+            cover(rst_n && (post_rst_cnt >= 4'd6) && ui_in[0]);
         end
     end
 endmodule

@@ -24,6 +24,7 @@ read -formal lct_unit.v
 read -formal reflex_crossbar.v
 read -formal sram_subsystem.v
 prep -top formal_chip_mmio
+async2sync
 
 [files]
 formal_chip_mmio.sv

@@ -18,6 +18,7 @@ read -formal crc_unit.v
 read -formal fifo.v
 read -formal lct_unit.v
 prep -top formal_core
+async2sync
 
 [files]
 formal_core.sv

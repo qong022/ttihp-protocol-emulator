@@ -26,9 +26,11 @@ module formal_hostport (
 
     reg init = 1'b1;
     reg prev_ready = 1'b0;
+    reg prev_rst_sync_n = 1'b0;
     always @(posedge clk) begin
         init <= 1'b0;
         prev_ready <= host_ready;
+        prev_rst_sync_n <= rst_sync_n;
     end
     always @(*) if (init) assume(!rst_n);
 
@@ -42,8 +44,8 @@ module formal_hostport (
                 assert(!tape_rd_adv);
                 assert(!spi_miso);
             end
-            // If rst_sync_n is low, host_ready MUST stay low
-            if (!rst_sync_n) begin
+            // If rst_sync_n was low on the previous edge, host_ready MUST be low now
+            if (!prev_rst_sync_n) begin
                 assert(!host_ready);
             end
             cover(host_ready && wr_en);

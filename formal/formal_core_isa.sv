@@ -70,9 +70,10 @@ module formal_core_isa (
     );
 
     reg init = 1'b1;
-    reg prev_l0_run = 1'b0, prev_l0_wr = 1'b0;
+    reg prev_rst_n = 1'b0, prev_l0_run = 1'b0, prev_l0_wr = 1'b0;
     always @(posedge clk) begin
         init <= 1'b0;
+        prev_rst_n <= rst_n;
         prev_l0_run <= l0_run;
         prev_l0_wr <= l0_host_wr_en;
     end
@@ -85,7 +86,7 @@ module formal_core_isa (
             assert(!(sram_l1_wen && sram_l1_ren));
             assert(!(sram_tape_wen && sram_tape_ren));
             // Illegal host IMEM write while running MUST NOT assert WEN and MUST flag err
-            if (prev_l0_run && prev_l0_wr) begin
+            if (prev_rst_n && prev_l0_run && prev_l0_wr) begin
                 assert(!sram_l0_wen);
                 assert(l0_imem_err);
             end

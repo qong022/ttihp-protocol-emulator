@@ -15,6 +15,7 @@ smtbmc yices
 read -formal formal_hostport.sv
 read -formal spi_loader.v
 prep -top formal_hostport
+async2sync
 
 [files]
 formal_hostport.sv

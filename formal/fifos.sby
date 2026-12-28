@@ -15,6 +15,7 @@ smtbmc yices
 read -formal formal_fifos.sv
 read -formal fifo.v
 prep -top formal_fifos
+async2sync
 
 [files]
 formal_fifos.sv

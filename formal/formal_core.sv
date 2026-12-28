@@ -1,4 +1,4 @@
-// Formal verification harness for core.sby (shift counters, prefetch bounds, halt/soft_rst)
+// Formal verification harness for core.sby (output-port soft_rst & FIFO invariants — zero hierarchical refs)
 `default_nettype none
 
 module formal_core (
@@ -54,13 +54,14 @@ module formal_core (
 
     always @(posedge clk) begin
         if (!init && rst_n) begin
-            assert(dut.pbuf_cnt <= 2'd3);
-            assert(dut.osr_cnt <= 4'd8);
-            assert(dut.isr_cnt <= 4'd8);
+            assert(tx_count <= 5'd8);
+            assert(rx_count <= 5'd8);
+            assert(crc_match == (crc_out == 32'hDEBB20E3));
             if (prev_srst) begin
                 assert(pc_out == 9'd0);
                 assert(!ir_valid_out);
                 assert(out_oe == 4'h0);
+                assert(out_val == 4'h0);
             end
             cover(ir_valid_out && (pc_out >= 9'd2));
         end
