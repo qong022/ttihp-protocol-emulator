@@ -506,7 +506,7 @@ async def test_spi_target(dut):
 
 
 @cocotb.test()
-async def test_i2c_target_rw(dut):
+async def test_i2c_target_write(dut):
     prog = assemble_file(PROGRAMS_DIR / "i2c_target.asm")
 
     def set_bus(scl: int, sda: int) -> None:
@@ -543,6 +543,25 @@ async def test_i2c_target_rw(dut):
     await hold_bus(1, 1, 25)  # STOP
     assert acks == [0, 0]
     assert await spi_read(dut, LANE_BASE[0] + OFF_RX_FIFO, 2) == [0xA0, 0x3C]
+
+
+@cocotb.test()
+async def test_i2c_target_read(dut):
+    prog = assemble_file(PROGRAMS_DIR / "i2c_target.asm")
+
+    def set_bus(scl: int, sda: int) -> None:
+        oe, out = int(dut.uio_oe.value), int(dut.uio_out.value)
+        t_low = (oe & 2) and not (out & 2)
+        res_sda = 0 if (sda == 0 or t_low) else 1
+        dut.uio_in.value = 0xFC | (res_sda << 1) | scl
+
+    async def hold_bus(scl: int, sda: int, cycles: int) -> int:
+        last_sda = 1
+        for _ in range(cycles):
+            set_bus(scl, sda)
+            await ClockCycles(dut.clk, 1)
+            last_sda = (int(dut.uio_in.value) >> 1) & 1
+        return last_sda
 
     # READ transaction: 0xA1 -> slave sends 0xE5
     await reset_dut(dut, uio_in=0xFF)
