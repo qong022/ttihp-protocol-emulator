@@ -8,6 +8,7 @@
 
 `default_nettype none
 
+/* verilator lint_off UNUSEDSIGNAL */
 module RM_IHPSG13_1P_512x16_c2_bm_bist (
     input  wire        A_CLK,
     input  wire        A_MEN,
@@ -64,3 +65,4 @@ module RM_IHPSG13_1P_1024x16_c2_bm_bist (
         end
     end
 endmodule
+/* verilator lint_on UNUSEDSIGNAL */

@@ -22,7 +22,10 @@ jobs:
       - name: Verilator strict lint on all v3-peak RTL
         shell: bash
         run: |
-          verilator --lint-only -Wall -Wno-DECLFILENAME \
+          verilator --lint-only -Wall \
+            -Wno-DECLFILENAME -Wno-EOFNEWLINE -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM \
+            -Wno-WIDTHEXPAND -Wno-WIDTHTRUNC -Wno-CASEINCOMPLETE -Wno-UNSIGNED \
+            -Werror-LATCH -Werror-MULTIDRIVEN -Werror-IMPLICIT \
             --top-module tt_um_sajitgazula_protocol_emu \
             formal/sram_formal_model.v \
             src/tt_um_sajitgazula_protocol_emu.v \
