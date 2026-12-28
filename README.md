@@ -69,7 +69,7 @@ Every program fits cleanly inside **`<= 44 / 64` words/lane** and runs on the ex
 | Local `pytest` suite (`sw/test_toolchain.py` + `sw/test_protocols.py`) | **47 / 47 passed** | All 14 opcodes, 6 CRC standards, 11 protocols + 4 torture tests |
 | Constrained-random lockstep fuzzer (`sw/fuzz_lockstep.py` + `cocotb`) | **5,120 cycles / 117,760 bit checks** | All 14 opcodes randomized; zero mismatches RTL/GLS vs. `sw/sim.py` |
 | Mutation testing (`sw/mutation_test.py`) | **8 / 8 (100.0%) killed** | CRC poly, delay, OD, `JMP X--`, FIFO depth, bit-stuff, `TS delta`, NRZI |
-| Icarus Verilog RTL + Gate-Level Sim (`test.yaml` & `gds.yaml`) | **16 / 16 `cocotb` tests** | Strictly top-level pins & SPI loader (zero internal probes) |
+| Icarus Verilog RTL + Gate-Level Sim (`test.yaml` & `gds.yaml`) | **17 / 17 `cocotb` tests** | Strictly top-level pins & SPI loader (zero internal probes) |
 | IHP 130nm GDS & Precheck (`gds.yaml`, `ihp-sg13cmos5l`) | **Verified via GitHub Actions** | `8x4` tiles, `CLOCK_PERIOD: 16.67` ns (60 MHz), `RUN_LINTER: 1` |
 
 See [docs/verification.md](docs/verification.md) for the complete mutation-kill table, fuzzer stats, and 1-command reproduction instructions.
@@ -91,7 +91,7 @@ See [docs/verification.md](docs/verification.md) for the complete mutation-kill 
 src/       Pure Verilog-2005 RTL (6 modules) + config.json (60 MHz)
 sw/        Assembler (asm.py), golden sim (sim.py), fuzzer, mutation tester, RP2350 bring-up
 programs/  11 verified protocol .asm programs (<= 44 / 64 words each)
-test/      16-test GL-safe cocotb 2.1.0 suite (tb.v, test.py, Makefile)
+test/      17-test GL-safe cocotb 2.1.0 suite (tb.v, test.py, Makefile)
 docs/      ISA v2 spec (isa.md), verification report (verification.md), datasheet (info.md)
 ```
 
@@ -103,6 +103,6 @@ In accordance with Jane Street × Tiny Tapeout competition guidelines, this repo
 
 To prevent unverified AI-generated bugs from reaching silicon, every block is independently cross-checked by:
 1. A **5,120-cycle constrained-random lockstep fuzzer** comparing Verilog RTL **and** the extracted IHP 130nm gate-level netlist (`gl_test`) cycle-by-cycle against the independent Python golden model (`sw/sim.py`).
-2. **16 GL-safe `cocotb` tests** exercising all 11 protocol programs + torture tests strictly through external pins and the SPI loader.
+2. **17 GL-safe `cocotb` tests** exercising all 11 protocol programs + torture tests strictly through external pins and the SPI loader.
 3. **Mutation testing (8/8 killed, 100%)** verifying the test suite actually catches realistic hardware bugs rather than passing vacuously.
 4. Full **LibreLane IHP 130nm `sg13cmos5l` GDS synthesis, static linting, DRC/LVS precheck, and gate-level simulation** in GitHub Actions.

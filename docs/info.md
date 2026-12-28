@@ -28,7 +28,7 @@ See `docs/isa.md` for full bitfields and register map, and `docs/verification.md
 2. **Verify link:** Read `CHIP_ID` (`0x03`) → `0xA5`, and `IRQ_STATUS[7:6]` (`0x02`) → `2'b10` (v2). Confirm `SYS_TIMER` (`0x09`–`0x0A`) increments.
 3. **Load & run:** Write crossbar (`0x04`–`0x08`), lane configs/dividers (`0x10`–`0x15` / `0x20`–`0x25`), burst-write 16-bit words (`0x16` / `0x26`), soft-reset/clear FIFOs (`0x00`), push TX data (`0x18` / `0x28`), and start lanes atomically (`0x00`).
 4. **Included 11 protocols (`programs/`):** `uart_tx_rx` (115200 full-duplex), `spi_controller`, `spi_target`, `i2c_controller` (400 kHz OD + clock stretching), `i2c_target` (R/W), `ws2812` (800 kHz), `can_frame` (1 Mbit/s + CRC-15), `usb_ls_tx` (1.5 Mbit/s NRZI + bit-stuff + CRC-16/USB + EOP), `eth_10baset_tx` (10 Mbit/s diff. Manchester), `onewire_ds18b20` (+ CRC-8/MAXIM), and `bus_analyzer` (`TS` 16.67 ns capture).
-5. **Automated tests:** `python -m pytest -v` (47/47), `python -m sw.mutation_test` (8/8 killed), plus 16 GL-safe `cocotb` tests (including a 5,120-cycle constrained-random lockstep fuzzer) in GitHub Actions `test.yaml` and `gds.yaml`.
+5. **Automated tests:** `python -m pytest -v` (47/47), `python -m sw.mutation_test` (8/8 killed), plus 17 GL-safe `cocotb` tests (including a 5,120-cycle constrained-random lockstep fuzzer) in GitHub Actions `test.yaml` and `gds.yaml`.
 
 ## External hardware
 
@@ -38,4 +38,4 @@ See `docs/isa.md` for full bitfields and register map, and `docs/verification.md
 
 ## AI-Assisted Development Disclosure
 
-AI coding assistance (Gemini via Antigravity) was used to help draft the ISA, Verilog-2005 RTL, Python assembler/simulator/fuzzer/mutation suite, RP2350 bring-up script, 11 protocol programs, `cocotb` testbench, and documentation under the direction and review of **Sajit Gazula**. Every block is independently verified by a 5,120-cycle constrained-random lockstep fuzzer (`cocotb` RTL/GLS vs. `sw/sim.py`), 16 top-level-pin `cocotb` tests, mutation testing (8/8 killed), and GitHub Actions IHP 130nm GDS/precheck/GLS.
+AI coding assistance (Gemini via Antigravity) was used to help draft the ISA, Verilog-2005 RTL, Python assembler/simulator/fuzzer/mutation suite, RP2350 bring-up script, 11 protocol programs, `cocotb` testbench, and documentation under the direction and review of **Sajit Gazula**. Every block is independently verified by a 5,120-cycle constrained-random lockstep fuzzer (`cocotb` RTL/GLS vs. `sw/sim.py`), 17 top-level-pin `cocotb` tests, mutation testing (8/8 killed), and GitHub Actions IHP 130nm GDS/precheck/GLS.

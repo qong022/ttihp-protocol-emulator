@@ -9,8 +9,8 @@ Every architectural block — including AI-assisted code — is independently ve
 3. **Constrained-Random Lockstep Fuzzer (`sw/fuzz_lockstep.py` + `test/test.py`):** Generates deterministic seeded 58-word/lane dual-lane programs (`seed=2026`) exercising all 14 opcodes with randomized delays, directions, CRC modes, pin stimuli, and TX FIFO payloads. Executes **5,120 clock cycles** in lockstep between `sw/sim.py` and the Verilog RTL (`cocotb` + Icarus) **and** the extracted IHP 130nm gate-level netlist (`gl_test`), asserting **0 mismatches across 117,760 output-bit checks** (`uio_out[7:0]`, `uio_oe[7:0]`, `uo_out[7:1]`). Synchronized at `PC=0` via `WAIT 1, sync, level` — zero internal hierarchical probes required!
 4. **Mutation Testing (`sw/mutation_test.py`):** Plants 8 realistic functional bugs inside isolated temporary copies of `sw/sim.py` (without touching repo files) and executes the full `pytest` suite against each mutant. Every mutant must fail at least one test (`KILLED`).
 5. **Cloud Silicon CI (GitHub Actions):**
-   - `test.yaml`: Icarus Verilog + `cocotb` 2.1.0 running all **16 RTL tests** (11 protocols + torture tests + 5,120-cycle lockstep fuzzer).
-   - `gds.yaml`: LibreLane synthesis/P&R (`ihp-sg13cmos5l`, `8x4` tiles, `CLOCK_PERIOD: 16.67` ns = 60 MHz), Tiny Tapeout Precheck (DRC/LVS/antenna/density), 3D GDS Viewer, and **gate-level `cocotb` simulation (`gl_test`)** executing the same 16 tests on the post-layout netlist.
+   - `test.yaml`: Icarus Verilog + `cocotb` 2.1.0 running all **17 RTL tests** (11 protocols + torture tests + 5,120-cycle lockstep fuzzer).
+   - `gds.yaml`: LibreLane synthesis/P&R (`ihp-sg13cmos5l`, `8x4` tiles, `CLOCK_PERIOD: 16.67` ns = 60 MHz), Tiny Tapeout Precheck (DRC/LVS/antenna/density), 3D GDS Viewer, and **gate-level `cocotb` simulation (`gl_test`)** executing the same 17 tests on the post-layout netlist.
 
 ---
 

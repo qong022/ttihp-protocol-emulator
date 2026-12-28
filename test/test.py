@@ -376,7 +376,7 @@ async def test_i2c_400khz_controller(dut):
 
 @cocotb.test()
 async def test_i2c_nack_and_clock_stretch(dut):
-    events, rx_bytes, got, did_stretch = await _run_i2c_ctrl(stretch_cycles=180, nack_data=True)
+    events, rx_bytes, got, did_stretch = await _run_i2c_ctrl(dut, stretch_cycles=180, nack_data=True)
     assert did_stretch is True
     assert events == ["START", "START", "NACK", "STOP"]
     assert rx_bytes == [0xA0, 0x5A, 0xA1]
@@ -676,8 +676,11 @@ async def test_eth_10baset_tx(dut):
                 nxt += 3
 
     t = cocotb.start_soon(eth_mon())
-    await load_program(dut, prog, start_mask=0x01)
+    # Preload TX FIFO before enabling lane: 10 Mbit/s drains bytes in 48 clk cycles
+    # (faster than 6 MHz SPI delivers a single byte at 80 clk cycles/byte)
+    await load_program(dut, prog, start_mask=0x00)
     await spi_write(dut, LANE_BASE[0] + OFF_TX_FIFO, frame)
+    await spi_write(dut, REG_GLOBAL_CTRL, [0x01])
     await ClockCycles(dut.clk, 400)
     stop_mon = True
     await t
@@ -821,9 +824,11 @@ async def test_dual_lane_simultaneous_can_and_10baset(dut):
                     e_nxt += 3
 
     t = cocotb.start_soon(dual_mon())
-    await load_program(dut, combined, start_mask=0x03)
+    # Preload both FIFOs before starting both lanes atomically on the exact same cycle
+    await load_program(dut, combined, start_mask=0x00)
     await spi_write(dut, LANE_BASE[0] + OFF_TX_FIFO, can_payload)
     await spi_write(dut, LANE_BASE[1] + OFF_TX_FIFO, eth_payload)
+    await spi_write(dut, REG_GLOBAL_CTRL, [0x03])
     for _ in range(45):
         await ClockCycles(dut.clk, 100)
         if ((int(dut.uo_out.value) >> 2) & 1) == 1:
