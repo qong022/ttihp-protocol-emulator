@@ -1,13 +1,13 @@
 # Tiny Tapeout project information
 project:
-  title:        "Dual-Lane Deterministic Protocol Emulator"      # Project title
+  title:        "Protocol Synthesis Engine v3"      # Project title
   author:       "Sajit Gazula"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "v2 dual-lane 60 MHz protocol ASIC with HW NRZI/bit-stuff/Manchester, edge timestamping, CRC-5/8/15/16, SPI loader & crossbar"      # One line description of what your project does
+  description:  "v3 60 MHz dual-lane protocol engine: 4 KB SRAM (2x512x16 IMEM + 1024x16 Tape), LCT+CDR, Reflex, WAIT_AT, CRC-32, formally verified"
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
   clock_hz:     60000000       # Clock frequency in Hz (or 0 if not applicable)
 
-  # How many tiles your design occupies? A single tile is about 202x155 uM.
+  # How many tiles your design occupies? A single tile is about 202x155 uM (8x4 die is 1724.16x710.64 uM).
   tiles: "8x4"          # Valid values: 1x1, 1x2, 2x2, 3x2, 4x2, 6x2, 8x2, 3x4, 4x4, 5x4, 6x4 or 8x4
 
   # Your top module name must start with "tt_um_". Make it unique by including your github username:
@@ -23,6 +23,9 @@ project:
     - "pin_crossbar.v"
     - "crc_unit.v"
     - "fifo.v"
+    - "lct_unit.v"
+    - "reflex_crossbar.v"
+    - "sram_subsystem.v"
 
 # The pinout of your project. Leave unused pins blank. DO NOT delete or add any pins.
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).

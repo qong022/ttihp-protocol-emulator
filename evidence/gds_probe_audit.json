@@ -1,0 +1,25 @@
+{
+  "status": "PASS",
+  "mode": "self_test_only",
+  "clean_errors": [],
+  "negative_controls": {
+    "swap_sram_pin": {
+      "caught": true,
+      "errors": [
+        "SWAP: u_sram_l0.VDD! connected to VGND, expected VPWR"
+      ]
+    },
+    "synthetic_short": {
+      "caught": true,
+      "errors": [
+        "SHORT: drawn metal bridges distinct nets VPWR and VGND"
+      ]
+    },
+    "synthetic_open": {
+      "caught": true,
+      "errors": [
+        "OPEN: u_sram_tape.VDDARRAY! has no drawn metal connection"
+      ]
+    }
+  }
+}

@@ -135,7 +135,8 @@ def test_assembler_constants_labels_and_metadata():
         "SET bad, 1, 1",
         "OUT pin0, 9",
         "LDI X, 256",
-        "JMP 64",
+        "JMP 512",
+        "JMP X--, 64",
         "dup:\nNOP\ndup:\nNOP",
         ".div 70000, 0",
         ".lane 2\nNOP",
@@ -298,7 +299,6 @@ def test_lcode_manchester_ieee_and_thomas_loopback():
               .in in0=L0_LOOP
               LCODE reset, 0
               IRQ wait
-              NOP
             rx_bit:
               LCODE manch_rx, {conv}, in0
               PUSH iffull isr
@@ -351,7 +351,8 @@ def test_fractional_divider_accuracy():
         prog = assemble(f".lane 0\n.div {div_int}, {div_frac}\nNOP\n")
         sim = ProtocolSim(prog)
         total_cycles = int(expected_period * 256)
-        sim.run(total_cycles)
+        # Account for 3-cycle registered-SRAM prefetch on startup when div_int <= 1
+        sim.run(total_cycles + 3)
         assert sim.lanes[0].ticks == 256
 
 
@@ -369,7 +370,7 @@ def test_inline_delay_and_loop_counter():
         """
     )
     sim = ProtocolSim(prog)
-    sim.run(36)
+    sim.run(39)
     assert sim.lanes[0].pc == 4
     assert sim.lanes[0].x == 0xFF
 
@@ -450,7 +451,7 @@ def test_open_drain_crossbar_and_external_pull_low():
         """
     )
     sim = ProtocolSim(prog)
-    sim.run(5)
+    sim.run(6)
     uio_out, uio_oe = sim.get_uio_outputs()
     assert uio_out == 0x00
     assert uio_oe == 0x02

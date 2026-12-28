@@ -2,14 +2,23 @@
  * Copyright (c) 2026 Sajit Gazula
  * SPDX-License-Identifier: Apache-2.0
  *
- * Host SPI Mode 0 Slave Loader synchronized into the 60 MHz system clock domain.
- * Frame format (active-low CS_N, MSB-first):
- *   Byte 0: [7] RW (1=Write, 0=Read), [6:0] ADDR
- *   Byte 1+: Data bytes
- *     - IMEM LO/HI (0x16/0x17, 0x26/0x27) auto-toggle for burst program loads
- *     - FIFO regs  (0x18/0x19, 0x28/0x29) stay fixed for burst streaming
- *     - All other addresses auto-increment by 1
- * Reads use peek-then-pop on RX FIFOs so single-byte and burst reads never over-pop.
+ * Module: spi_loader
+ * Clock domain: single 60 MHz `clk` (SPI inputs synchronized via 2-FF/3-FF chains)
+ * Reset contract: active-low async `rst_n` resets synchronizers, shift state, and
+ *   `host_ready` to 0. Requires `cs_n` held high for >= 8 clk cycles after `rst_sync_n`
+ *   rises before asserting `host_ready = 1`.
+ * Invariants:
+ *   - While `!host_ready`, zero register/FIFO writes and zero RX pops are emitted.
+ *   - Rising edge of synchronized `cs_n` aborts any partial SPI frame cleanly with
+ *     zero spurious writes or pops.
+ *   - Frame format (active-low CS_N, MSB-first, Mode 0):
+ *       Byte 0: [7] RW (1=Write, 0=Read), [6:0] ADDR
+ *       Byte 1+: Payload bytes
+ *         - IMEM LO/HI (0x16/0x17, 0x26/0x27) auto-toggle for burst program loads
+ *         - TAPE LO/HI (0x55/0x56) auto-toggle for burst 16-bit tape access
+ *         - FIFO regs  (0x18/0x19, 0x28/0x29) stay fixed for burst streaming
+ *         - All other addresses auto-increment by 1
+ *   - Peek-then-pop on RX FIFOs (0x19/0x29) and Tape high byte (0x56) avoids over-pop.
  */
 
 `default_nettype none
@@ -17,12 +26,17 @@
 module spi_loader (
     input  wire       clk,
     input  wire       rst_n,
+    input  wire       rst_sync_n,
 
     // SPI pins (asynchronous to clk; synchronized internally)
     input  wire       spi_cs_n,
     input  wire       spi_sclk,
     input  wire       spi_mosi,
     output wire       spi_miso,
+
+    // Startup readiness diagnostics
+    output reg        host_ready,
+    output reg  [3:0] cs_high_cnt,
 
     // Register / FIFO bus
     output reg        wr_en,
@@ -31,7 +45,8 @@ module spi_loader (
     output reg  [6:0] rd_addr,
     input  wire [7:0] rd_data,
     output reg        l0_rx_pop,
-    output reg        l1_rx_pop
+    output reg        l1_rx_pop,
+    output reg        tape_rd_adv
 );
 
     // 2-FF synchronizers + edge detect
@@ -56,6 +71,28 @@ module spi_loader (
     wire sclk_fall   = (sclk_sync[2:1] == 2'b10);
     wire mosi_sample = mosi_sync[1];
 
+    // Startup holdoff: CS_n must stay high >= 8 clk cycles after rst_sync_n rises
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            host_ready  <= 1'b0;
+            cs_high_cnt <= 4'd0;
+        end else if (!rst_sync_n) begin
+            host_ready  <= 1'b0;
+            cs_high_cnt <= 4'd0;
+        end else if (!host_ready) begin
+            if (!cs_active) begin
+                if (cs_high_cnt == 4'd7) begin
+                    host_ready  <= 1'b1;
+                    cs_high_cnt <= 4'd8;
+                end else begin
+                    cs_high_cnt <= cs_high_cnt + 4'd1;
+                end
+            end else begin
+                cs_high_cnt <= 4'd0;
+            end
+        end
+    end
+
     // SPI shift/command state
     reg [2:0] bit_cnt;
     reg       byte_idx;     // 0 = command header, 1 = payload byte(s)
@@ -75,10 +112,14 @@ module spi_loader (
                 7'h17:   next_burst_addr = 7'h16; // L0 IMEM HI -> LO
                 7'h26:   next_burst_addr = 7'h27; // L1 IMEM LO -> HI
                 7'h27:   next_burst_addr = 7'h26; // L1 IMEM HI -> LO
+                7'h55:   next_burst_addr = 7'h56; // TAPE LO -> HI
+                7'h56:   next_burst_addr = 7'h55; // TAPE HI -> LO
                 7'h18:   next_burst_addr = 7'h18; // L0 TX FIFO (fixed)
                 7'h19:   next_burst_addr = 7'h19; // L0 RX FIFO (fixed)
                 7'h28:   next_burst_addr = 7'h28; // L1 TX FIFO (fixed)
                 7'h29:   next_burst_addr = 7'h29; // L1 RX FIFO (fixed)
+                7'h37:   next_burst_addr = 7'h37; // L0 LCT DATA (fixed, internal ptr inc)
+                7'h3D:   next_burst_addr = 7'h3D; // L1 LCT DATA (fixed, internal ptr inc)
                 default: next_burst_addr = addr + 7'd1;
             endcase
         end
@@ -93,14 +134,14 @@ module spi_loader (
         end
     end
 
-    assign spi_miso = (cs_active && byte_idx && !cmd_rw) ? tx_shift[7] : 1'b0;
+    assign spi_miso = (host_ready && cs_active && byte_idx && !cmd_rw) ? tx_shift[7] : 1'b0;
 
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
-            bit_cnt   <= 3'd0;
-            byte_idx  <= 1'b0;
-            cmd_rw    <= 1'b0;
-            cmd_addr  <= 7'd0;
+            bit_cnt        <= 3'd0;
+            byte_idx       <= 1'b0;
+            cmd_rw         <= 1'b0;
+            cmd_addr       <= 7'd0;
             rx_shift       <= 8'h00;
             tx_shift       <= 8'h00;
             rd_reload_pipe <= 2'b00;
@@ -109,14 +150,17 @@ module spi_loader (
             wr_data        <= 8'h00;
             l0_rx_pop      <= 1'b0;
             l1_rx_pop      <= 1'b0;
+            tape_rd_adv    <= 1'b0;
         end else begin
             // Default 1-cycle strobes
             wr_en          <= 1'b0;
             l0_rx_pop      <= 1'b0;
             l1_rx_pop      <= 1'b0;
+            tape_rd_adv    <= 1'b0;
             rd_reload_pipe <= {rd_reload_pipe[0], 1'b0};
 
-            if (!cs_active) begin
+            if (!host_ready || !cs_active) begin
+                // Abort any partial frame cleanly on CS_n high or before host_ready
                 bit_cnt        <= 3'd0;
                 byte_idx       <= 1'b0;
                 cmd_rw         <= 1'b0;
@@ -124,7 +168,7 @@ module spi_loader (
                 tx_shift       <= 8'h00;
                 rd_reload_pipe <= 2'b00;
             end else begin
-                // Reload MISO shift register 2 clk cycles after pop so FIFO rd_ptr has updated
+                // Reload MISO shift register 2 clk cycles after pop so FIFO/ptr has updated
                 if (rd_reload_pipe[1]) begin
                     tx_shift <= rd_data;
                 end
@@ -139,7 +183,6 @@ module spi_loader (
                             cmd_addr <= rx_next[6:0];
                             byte_idx <= 1'b1;
                             if (!rx_next[7]) begin
-                                // Preload first read byte immediately (bit 7 ready on MISO)
                                 tx_shift <= rd_data;
                             end
                         end else begin
@@ -150,9 +193,9 @@ module spi_loader (
                                 wr_data  <= rx_next;
                                 cmd_addr <= next_burst_addr(cmd_addr);
                             end else begin
-                                // Peek-then-pop: pop RX FIFO now that host sampled all 8 bits
-                                if (cmd_addr == 7'h19) l0_rx_pop <= 1'b1;
-                                if (cmd_addr == 7'h29) l1_rx_pop <= 1'b1;
+                                if (cmd_addr == 7'h19) l0_rx_pop   <= 1'b1;
+                                if (cmd_addr == 7'h29) l1_rx_pop   <= 1'b1;
+                                if (cmd_addr == 7'h56) tape_rd_adv <= 1'b1;
                                 cmd_addr          <= next_burst_addr(cmd_addr);
                                 rd_reload_pipe[0] <= 1'b1;
                             end
@@ -161,7 +204,6 @@ module spi_loader (
                         bit_cnt <= bit_cnt + 3'd1;
                     end
                 end else if (sclk_fall && byte_idx && !cmd_rw && (bit_cnt != 3'd0)) begin
-                    // Advance MISO on falling edge for bits 6..0 (bit 7 held while bit_cnt==0)
                     tx_shift <= {tx_shift[6:0], 1'b0};
                 end
             end

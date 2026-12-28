@@ -614,6 +614,8 @@ def test_torture_dual_lane_simultaneous_can_and_10baset():
     combined.xbar_sel = [0, 4, 5, 10, 10, 10, 10, 10]  # uio0=CAN(L0_0), uio1/2=ETH(L1_0/1)
     combined.lanes[0] = can_prog.lanes[0]
     combined.lanes[1] = eth_prog.lanes[0]
+    # Grant atomic PIN_OWNER: uio0=L0 (01), uio1=L1 (10), uio2=L1 (10)
+    combined.pin_owner = (combined.pin_owner & ~0x003F) | (0b10 << 4) | (0b10 << 2) | 0b01
 
     can_payload = [0xAB, 0xCD, 0xEF]
     eth_payload = [0x55, 0xD5, 0x99]

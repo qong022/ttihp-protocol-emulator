@@ -19,10 +19,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-IMEM_DEPTH = 64
+IMEM_DEPTH = 512
+CHIP_ID_V3 = 0xA6
+MAGIC_ID_V3 = 0x50453300
 
 # ---------------------------------------------------------------------------
-# Opcode constants (match docs/isa.md section 4)
+# Opcode constants (match docs/isa.md v3-peak)
 # ---------------------------------------------------------------------------
 OP_NOP = 0x0
 OP_WAIT = 0x1
@@ -38,6 +40,8 @@ OP_CRC = 0xA
 OP_IRQ = 0xB
 OP_LCODE = 0xC
 OP_TS = 0xD
+OP_JMP9 = 0xE
+OP_EXT = 0xF
 
 OPCODE_NAMES = {
     OP_NOP: "NOP",
@@ -54,6 +58,8 @@ OPCODE_NAMES = {
     OP_IRQ: "IRQ",
     OP_LCODE: "LCODE",
     OP_TS: "TS",
+    OP_JMP9: "JMP9",
+    OP_EXT: "EXT",
 }
 
 # WAIT sources
@@ -181,6 +187,8 @@ CRC_MODE = {
     "CRC5": 4,
     "CRC5_USB": 4,
     "CRC16_USB": 5,
+    "CRC32": 6,
+    "CRC32_IEEE": 6,
 }
 
 CRC_OP = {
@@ -252,6 +260,12 @@ class LaneProgram:
     in1_sel: int = 1
     initial_tx: List[int] = field(default_factory=list)
     source_lines: List[Tuple[int, str]] = field(default_factory=list)
+    lct_en: bool = False
+    cdr_en: bool = False
+    fjoin_tx: bool = False
+    fjoin_rx: bool = False
+    lct_tx_lut: List[int] = field(default_factory=lambda: [((i & 1) << 3) | ((i & 1) << 2) | 1 for i in range(32)])
+    lct_rx_lut: List[int] = field(default_factory=lambda: [((i & 1) << 3) | (1 << 2) for i in range(32)])
 
     @property
     def cfg_byte(self) -> int:
@@ -263,6 +277,16 @@ class LaneProgram:
             | ((self.crc_mode & 0x3) << 4)
             | ((1 if self.irq_en else 0) << 6)
             | (((self.crc_mode >> 2) & 0x1) << 7)
+        )
+
+    @property
+    def cfg2_byte(self) -> int:
+        """Pack L*_CFG2 register: [0]=lct_en, [1]=cdr_en, [2]=fjoin_tx, [3]=fjoin_rx."""
+        return (
+            (1 if self.lct_en else 0)
+            | ((1 if self.cdr_en else 0) << 1)
+            | ((1 if self.fjoin_tx else 0) << 2)
+            | ((1 if self.fjoin_rx else 0) << 3)
         )
 
     @property
@@ -280,6 +304,11 @@ class AssembledProgram:
     )
     od_mask: int = 0x00
     xbar_sel: List[int] = field(default_factory=lambda: [0, 1, 2, 3, 4, 5, 6, 7])
+    pin_owner: int = 0xAA55  # uio[3:0]=L0 (01), uio[7:4]=L1 (10)
+    reflex_cfg0: int = 0x00
+    reflex_cfg1: int = 0x00
+    tape_ctrl: int = 0x00
+    tape_div: int = 0
 
     def xbar_sel_bytes(self) -> List[int]:
         """Return 4 packed bytes for XBAR_SEL_1_0 .. XBAR_SEL_7_6."""
@@ -293,8 +322,15 @@ class AssembledProgram:
     def to_dict(self) -> dict:
         """Serialize program and configs to a JSON-compatible dictionary."""
         return {
+            "chip_id": f"0x{CHIP_ID_V3:02X}",
+            "magic_id": f"0x{MAGIC_ID_V3:08X}",
             "od_mask": self.od_mask,
             "xbar_sel": self.xbar_sel,
+            "pin_owner": self.pin_owner,
+            "reflex_cfg0": self.reflex_cfg0,
+            "reflex_cfg1": self.reflex_cfg1,
+            "tape_ctrl": self.tape_ctrl,
+            "tape_div": self.tape_div,
             "lanes": {
                 str(idx): {
                     "words": [f"0x{w:04X}" for w in lane.words],
@@ -302,6 +338,7 @@ class AssembledProgram:
                     "div_int": lane.div_int,
                     "div_frac": lane.div_frac,
                     "cfg_byte": lane.cfg_byte,
+                    "cfg2_byte": lane.cfg2_byte,
                     "in_sel_byte": lane.in_sel_byte,
                     "in0_sel": lane.in0_sel,
                     "in1_sel": lane.in1_sel,
@@ -310,6 +347,10 @@ class AssembledProgram:
                     "sync_bypass": lane.sync_bypass,
                     "crc_mode": lane.crc_mode,
                     "irq_en": lane.irq_en,
+                    "lct_en": lane.lct_en,
+                    "cdr_en": lane.cdr_en,
+                    "fjoin_tx": lane.fjoin_tx,
+                    "fjoin_rx": lane.fjoin_rx,
                     "initial_tx": lane.initial_tx,
                 }
                 for idx, lane in self.lanes.items()
@@ -530,10 +571,22 @@ def _assemble_instruction(
             target = labels[target_tok]
         else:
             target = _parse_int(target_tok, consts, lineno)
-        if not (0 <= target < IMEM_DEPTH):
-            raise AssemblyError(f"Line {lineno}: JMP target {target} out of range (0..{IMEM_DEPTH - 1})")
+        if cond_name == "ALWAYS" and target > 63:
+            if target >= IMEM_DEPTH:
+                raise AssemblyError(f"Line {lineno}: JMP target {target} out of range (0..{IMEM_DEPTH - 1})")
+            return encode_inst(OP_JMP9, delay, target)
+        if not (0 <= target <= 63):
+            raise AssemblyError(f"Line {lineno}: conditional JMP target {target} out of range (0..63)")
         operand = (JMP_COND[cond_name] << 6) | target
         return encode_inst(OP_JMP, delay, operand)
+
+    if mnemonic == "JMP9":
+        if len(args) != 1:
+            raise AssemblyError(f"Line {lineno}: JMP9 expects (target)")
+        target = labels[args[0]] if args[0] in labels else _parse_int(args[0], consts, lineno)
+        if not (0 <= target < IMEM_DEPTH):
+            raise AssemblyError(f"Line {lineno}: JMP9 target {target} out of range (0..{IMEM_DEPTH - 1})")
+        return encode_inst(OP_JMP9, delay, target)
 
     if mnemonic == "MOV":
         # MOV <dst>, <src> [, op: copy|inv|rev|dec|inc]
@@ -676,6 +729,27 @@ def _assemble_instruction(
                 else:
                     raise AssemblyError(f"Line {lineno}: unknown LCODE manch_rx flag '{tok}'")
             return encode_inst(OP_LCODE, delay, (4 << 6) | (thomas << 5) | in_sel)
+        if sub == "LCT_TX":
+            diff = 0
+            pin = 0
+            for tok in tokens[1:]:
+                if tok == "DIFF":
+                    diff = 1
+                elif tok in ("PIN0", "PIN1", "PIN2", "PIN3"):
+                    pin = int(tok[3])
+                else:
+                    raise AssemblyError(f"Line {lineno}: unknown LCODE lct_tx flag '{tok}'")
+            return encode_inst(OP_LCODE, delay, (6 << 6) | (diff << 4) | pin)
+        if sub == "LCT_RX":
+            in_sel = 0
+            for tok in tokens[1:]:
+                if tok in ("IN0", "PIN0"):
+                    in_sel = 0
+                elif tok in ("IN1", "PIN1"):
+                    in_sel = 1
+                else:
+                    raise AssemblyError(f"Line {lineno}: unknown LCODE lct_rx flag '{tok}'")
+            return encode_inst(OP_LCODE, delay, (7 << 6) | in_sel)
         raise AssemblyError(f"Line {lineno}: unknown LCODE sub-op '{tokens[0]}'")
 
     if mnemonic == "TS":
@@ -695,6 +769,8 @@ def _assemble_instruction(
             return encode_inst(OP_TS, delay, 5 << 6)
         if sub == "SUB_XY":
             return encode_inst(OP_TS, delay, 6 << 6)
+        if sub == "LOAD_WAIT_AT":
+            return encode_inst(OP_TS, delay, 7 << 6)
         if sub in ("PUSH_LO", "PUSH_HI"):
             blk = 0
             for tok in tokens[1:]:
@@ -724,6 +800,38 @@ def _assemble_instruction(
                     raise AssemblyError(f"Line {lineno}: TS wait_cap mode must be 'level' or 'edge'")
             return encode_inst(OP_TS, delay, (1 << 6) | (edge << 5) | (pol << 4) | (WAIT_SRC[tokens[2]] << 2))
         raise AssemblyError(f"Line {lineno}: unknown TS sub-op '{tokens[0]}'")
+
+    if mnemonic == "WAIT_AT":
+        return encode_inst(OP_EXT, delay, 0 << 6)
+    if mnemonic == "WAIT_AT_EDGE":
+        if len(args) < 2 or len(args) > 3:
+            raise AssemblyError(f"Line {lineno}: WAIT_AT_EDGE expects (pol, src[, level|edge])")
+        pol = _parse_int(args[0], consts, lineno)
+        src_name = args[1].upper()
+        edge = 1 if (len(args) == 3 and args[2].upper() == "EDGE") else 0
+        if pol not in (0, 1) or src_name not in WAIT_SRC:
+            raise AssemblyError(f"Line {lineno}: invalid WAIT_AT_EDGE args")
+        return encode_inst(OP_EXT, delay, (1 << 6) | (edge << 5) | (pol << 4) | (WAIT_SRC[src_name] << 2))
+    if mnemonic == "WAIT_REFLEX":
+        return encode_inst(OP_EXT, delay, 2 << 6)
+    if mnemonic == "LCT_RST":
+        return encode_inst(OP_EXT, delay, 3 << 6)
+    if mnemonic == "WAIT_AT_ADD":
+        if len(args) != 1:
+            raise AssemblyError(f"Line {lineno}: WAIT_AT_ADD expects (delta 0..63)")
+        delta = _parse_int(args[0], consts, lineno)
+        if not (0 <= delta <= 63):
+            raise AssemblyError(f"Line {lineno}: WAIT_AT_ADD delta out of range (0..63)")
+        return encode_inst(OP_EXT, delay, (4 << 6) | delta)
+    if mnemonic == "PUSH_CRC_B2":
+        blk = 1 if (args and args[0].upper() == "BLK") else 0
+        return encode_inst(OP_EXT, delay, (5 << 6) | (blk << 5))
+    if mnemonic == "PUSH_CRC_B3":
+        blk = 1 if (args and args[0].upper() == "BLK") else 0
+        return encode_inst(OP_EXT, delay, (6 << 6) | (blk << 5))
+    if mnemonic == "LCT_STAT":
+        rx = 1 if (args and args[0].upper() == "RX") else 0
+        return encode_inst(OP_EXT, delay, (7 << 6) | rx)
 
     raise AssemblyError(f"Line {lineno}: unknown mnemonic '{mnemonic}'")
 
@@ -845,6 +953,86 @@ def assemble(source: str) -> AssembledProgram:
                     if not (0 <= val <= 0xFF):
                         raise AssemblyError(f"Line {lineno}: .tx byte {val} out of range (0..255)")
                     lane.initial_tx.append(val)
+            elif directive == ".cfg2":
+                lane = program.lanes[current_lane]
+                for k, v in _parse_kv(rest).items():
+                    if k == "lct":
+                        lane.lct_en = _parse_bool(v, lineno)
+                    elif k == "cdr":
+                        lane.cdr_en = _parse_bool(v, lineno)
+                    elif k == "fjoin_tx":
+                        lane.fjoin_tx = _parse_bool(v, lineno)
+                    elif k == "fjoin_rx":
+                        lane.fjoin_rx = _parse_bool(v, lineno)
+                    else:
+                        raise AssemblyError(f"Line {lineno}: unknown .cfg2 key '{k}'")
+            elif directive == ".owner":
+                owner_map = {"NONE": 0, "FREE": 0, "L0": 1, "LANE0": 1, "L1": 2, "LANE1": 2, "TAPE": 3, "HOST": 3}
+                for k, v in _parse_kv(rest).items():
+                    if not re.match(r"^uio[0-7]$", k):
+                        raise AssemblyError(f"Line {lineno}: unknown .owner key '{k}'")
+                    pin_i = int(k[3])
+                    uv = v.upper()
+                    ov = owner_map[uv] if uv in owner_map else _parse_int(v, consts, lineno)
+                    if not (0 <= ov <= 3):
+                        raise AssemblyError(f"Line {lineno}: owner value out of range (0..3)")
+                    program.pin_owner = (program.pin_owner & ~(0x3 << (pin_i * 2))) | (ov << (pin_i * 2))
+            elif directive == ".reflex":
+                rsrc_map = {"OFF": 0, "L0_IRQ": 1, "L1_IRQ": 2, "L0_CRC": 3, "L1_CRC": 4, "RISE": 5, "FALL": 6, "SYNC": 7}
+                for k, v in _parse_kv(rest).items():
+                    uv = v.upper()
+                    sv = rsrc_map[uv] if uv in rsrc_map else _parse_int(v, consts, lineno)
+                    if k == "l0_src":
+                        program.reflex_cfg0 = (program.reflex_cfg0 & ~0x7) | (sv & 0x7)
+                    elif k == "l0_ts":
+                        program.reflex_cfg0 = (program.reflex_cfg0 & ~0x8) | ((1 if _parse_bool(v, lineno) else 0) << 3)
+                    elif k == "l1_src":
+                        program.reflex_cfg0 = (program.reflex_cfg0 & ~0x70) | ((sv & 0x7) << 4)
+                    elif k == "l1_ts":
+                        program.reflex_cfg0 = (program.reflex_cfg0 & ~0x80) | ((1 if _parse_bool(v, lineno) else 0) << 7)
+                    elif k == "tape_start":
+                        program.reflex_cfg1 = (program.reflex_cfg1 & ~0x7) | (sv & 0x7)
+                    elif k == "tape_stop":
+                        program.reflex_cfg1 = (program.reflex_cfg1 & ~0x70) | ((sv & 0x7) << 4)
+                    elif k == "tape_wrap":
+                        program.reflex_cfg1 = (program.reflex_cfg1 & ~0x80) | ((1 if _parse_bool(v, lineno) else 0) << 7)
+                    else:
+                        raise AssemblyError(f"Line {lineno}: unknown .reflex key '{k}'")
+            elif directive == ".tape":
+                mode_map = {"HOST": 0, "CAPTURE": 1, "CAPTURE_RLE": 1, "REPLAY": 2}
+                for k, v in _parse_kv(rest).items():
+                    if k == "mode":
+                        mv = mode_map[v.upper()] if v.upper() in mode_map else _parse_int(v, consts, lineno)
+                        program.tape_ctrl = (program.tape_ctrl & ~0x3) | (mv & 0x3)
+                    elif k == "arm":
+                        program.tape_ctrl = (program.tape_ctrl & ~0x4) | ((1 if _parse_bool(v, lineno) else 0) << 2)
+                    elif k == "wrap":
+                        program.tape_ctrl = (program.tape_ctrl & ~0x8) | ((1 if _parse_bool(v, lineno) else 0) << 3)
+                    elif k == "div":
+                        program.tape_div = _parse_int(v, consts, lineno) & 0xFF
+                    else:
+                        raise AssemblyError(f"Line {lineno}: unknown .tape key '{k}'")
+            elif directive == ".lct_tx":
+                lane = program.lanes[current_lane]
+                vals = [_parse_int(x, consts, lineno) & 0xFF for x in _split_args(rest)]
+                if len(vals) > 32:
+                    raise AssemblyError(f"Line {lineno}: .lct_tx exceeds 32 entries")
+                for idx_v, val_v in enumerate(vals):
+                    lane.lct_tx_lut[idx_v] = val_v
+            elif directive == ".lct_rx":
+                lane = program.lanes[current_lane]
+                vals = [_parse_int(x, consts, lineno) & 0xFF for x in _split_args(rest)]
+                if len(vals) > 32:
+                    raise AssemblyError(f"Line {lineno}: .lct_rx exceeds 32 entries")
+                for idx_v, val_v in enumerate(vals):
+                    lane.lct_rx_lut[idx_v] = val_v
+            elif directive == ".lct":
+                from sw.lct import get_lct_preset
+                preset = get_lct_preset(rest.strip())
+                lane = program.lanes[current_lane]
+                lane.lct_tx_lut = list(preset.tx_bytes())
+                lane.lct_rx_lut = list(preset.rx_bytes())
+                lane.lct_en = True
             else:
                 raise AssemblyError(f"Line {lineno}: unknown directive '{directive}'")
             continue
@@ -977,6 +1165,11 @@ def disassemble(word: int) -> str:
             return f"LCODE manch_rx, {', '.join(flags)}{suffix}"
         if mode == 5:
             return f"LCODE stat{suffix}"
+        if mode == 6:
+            flag = "diff" if ((op >> 4) & 1) else f"pin{op & 3}"
+            return f"LCODE lct_tx, {flag}{suffix}"
+        if mode == 7:
+            return f"LCODE lct_rx, {'in1' if (op & 1) else 'in0'}{suffix}"
         return f"NOP{suffix}"
     if opcode == OP_TS:
         mode = (op >> 6) & 7
@@ -999,7 +1192,31 @@ def disassemble(word: int) -> str:
             return f"TS mov_xy{suffix}"
         if mode == 6:
             return f"TS sub_xy{suffix}"
+        if mode == 7:
+            return f"TS load_wait_at{suffix}"
         return f"NOP{suffix}"
+    if opcode == OP_JMP9:
+        return f"JMP9 {op}{suffix}"
+    if opcode == OP_EXT:
+        mode = (op >> 6) & 7
+        if mode == 0:
+            return f"WAIT_AT{suffix}"
+        if mode == 1:
+            edge = "edge" if ((op >> 5) & 1) else "level"
+            pol = (op >> 4) & 1
+            src = {0: "in0", 1: "in1", 2: "sync", 3: "peer"}[(op >> 2) & 3]
+            return f"WAIT_AT_EDGE {pol}, {src}, {edge}{suffix}"
+        if mode == 2:
+            return f"WAIT_REFLEX{suffix}"
+        if mode == 3:
+            return f"LCT_RST{suffix}"
+        if mode == 4:
+            return f"WAIT_AT_ADD {op & 0x3F}{suffix}"
+        if mode == 5:
+            return f"PUSH_CRC_B2{' blk' if ((op >> 5) & 1) else ''}{suffix}"
+        if mode == 6:
+            return f"PUSH_CRC_B3{' blk' if ((op >> 5) & 1) else ''}{suffix}"
+        return f"LCT_STAT{' rx' if (op & 1) else ''}{suffix}"
     return f"NOP{suffix}"
 
 

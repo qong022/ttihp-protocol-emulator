@@ -3,17 +3,20 @@ on: [push, workflow_dispatch]
 jobs:
   test:
     runs-on: ubuntu-26.04
+    env:
+      PDK_SHA: e73adb4045731ddec21634146d536380057f6a26
     steps:
       - name: Checkout repo
         uses: actions/checkout@v7
         with:
           submodules: recursive
 
-      - name: Install iverilog
+      - name: Install iverilog and sigrok-cli
         shell: bash
-        run: sudo apt-get update && sudo apt-get install -y iverilog
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog sigrok-cli curl
 
-      # Set Python up and install cocotb
       - name: Setup python
         uses: actions/setup-python@v7
         with:
@@ -21,14 +24,28 @@ jobs:
 
       - name: Install Python packages
         shell: bash
-        run: pip install -r test/requirements.txt
+        run: pip install -r test/requirements.txt pytest
 
-      - name: Run tests
+      - name: Fetch pinned IHP SRAM behavioral Verilog models
+        shell: bash
+        run: |
+          mkdir -p /tmp/sram_verilog
+          BASE="https://raw.githubusercontent.com/IHP-GmbH/IHP-Open-PDK/${PDK_SHA}/ihp-sg13g2/libs.ref/sg13g2_sram/verilog"
+          for f in RM_IHPSG13_1P_core_behavioral_bm_bist.v RM_IHPSG13_1P_512x16_c2_bm_bist.v RM_IHPSG13_1P_1024x16_c2_bm_bist.v; do
+            curl -fsSL "${BASE}/${f}" -o "/tmp/sram_verilog/${f}"
+          done
+          ls -la /tmp/sram_verilog
+
+      - name: Run Python pytest suite
+        shell: bash
+        run: python -m pytest -v
+
+      - name: Run cocotb RTL tests against pinned SRAM models
+        shell: bash
         run: |
           cd test
           make clean
-          make
-          # make will return success even if the tests fail, so check results.xml for failed tests
+          SRAM_VERILOG_DIR=/tmp/sram_verilog make
           python -m cocotb_tools.check_results results.xml
 
       - name: Test Summary
@@ -42,16 +59,17 @@ jobs:
         shell: bash
         run: |
           python -c "
-          import xml.etree.ElementTree as ET
-          tree = ET.parse('test/results.xml')
-          for tc in tree.iter('testcase'):
-              f = tc.find('failure')
-              if f is not None:
-                  msg = (f.attrib.get('message','') + ' ' + (f.text or '')).replace('\n',' ')[:300]
-                  print(f'::error title=FAIL {tc.attrib.get(\"name\")}::{msg}')
+          import xml.etree.ElementTree as ET, os
+          if os.path.exists('test/results.xml'):
+              tree = ET.parse('test/results.xml')
+              for tc in tree.iter('testcase'):
+                  f = tc.find('failure')
+                  if f is not None:
+                      msg = (f.attrib.get('message','') + ' ' + (f.text or '')).replace('\n',' ')[:300]
+                      print(f'::error title=FAIL {tc.attrib.get(\"name\")}::{msg}')
           " || true
 
-      - name: upload waveform and test results
+      - name: Upload waveform and test results
         if: success() || failure()
         uses: actions/upload-artifact@v7
         with:
@@ -60,3 +78,4 @@ jobs:
             test/tb.fst
             test/results.xml
             test/output/*
+            signoff/sigrok/*

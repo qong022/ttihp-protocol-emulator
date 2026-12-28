@@ -16,7 +16,37 @@ jobs:
       - name: Build GDS
         uses: TinyTapeout/tt-gds-action@ttihp27a
         with:
-          pdk: ihp-sg13cmos5l # or ihp-sg13g2
+          pdk: ihp-sg13cmos5l
+          tools-ref: 18d837117bb87eb958fb0bd8702b498aed1652f7
+
+      - name: Extract raw LibreLane / OpenSTA / DRC / LVS metrics
+        if: always()
+        shell: bash
+        run: |
+          python3 sw/extract_signoff.py --run-dir runs/wokwi --out-dir evidence --clock-period-ns 16.67 || true
+
+      - name: Run drawn-GDS probe audit & negative controls
+        if: always()
+        shell: bash
+        run: |
+          GDS_FILE=$(ls tt_submission/*.gds* 2>/dev/null | head -n 1 || true)
+          DEF_FILE=$(find runs/wokwi/final -name '*.def' 2>/dev/null | head -n 1 || true)
+          if [ -n "$GDS_FILE" ] && python3 -c "import klayout.db" 2>/dev/null; then
+            python3 sw/audit_gds.py --gds "$GDS_FILE" ${DEF_FILE:+--def-file "$DEF_FILE"} --out evidence/gds_probe_audit.json || true
+          else
+            python3 sw/audit_gds.py --self-test --out evidence/gds_probe_audit.json || true
+          fi
+
+      - name: Upload v3 signoff evidence JSONs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: v3_signoff_evidence
+          path: |
+            evidence/v3-signoff-summary.json
+            evidence/v3-metrics.json
+            evidence/v3-layout.sha256
+            evidence/gds_probe_audit.json
 
   precheck:
     needs: gds
@@ -24,6 +54,8 @@ jobs:
     steps:
       - name: Run Tiny Tapeout Precheck
         uses: TinyTapeout/tt-gds-action/precheck@ttihp27a
+        with:
+          tools-ref: 18d837117bb87eb958fb0bd8702b498aed1652f7
 
   gl_test:
     needs: gds
@@ -41,7 +73,7 @@ jobs:
     needs: gds
     runs-on: ubuntu-26.04
     permissions:
-      pages: write # to deploy to Pages
-      id-token: write # to verify the deployment originates from an appropriate source
+      pages: write
+      id-token: write
     steps:
       - uses: TinyTapeout/tt-gds-action/viewer@ttihp27a

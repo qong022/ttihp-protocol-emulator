@@ -53,6 +53,27 @@ REG_CHIP_ID = 0x03
 REG_XBAR_OD_MASK = 0x04
 REG_SYS_TIMER_LO = 0x09
 REG_SYS_TIMER_HI = 0x0A
+REG_CMD_STROBE = 0x0B
+REG_CONFIG_ERR = 0x0C
+REG_PIN_OWNER_LO = 0x0D
+REG_PIN_OWNER_HI = 0x0E
+REG_L0_IMEM_ADDR_HI = 0x30
+REG_L1_IMEM_ADDR_HI = 0x31
+REG_L0_CFG2 = 0x34
+REG_L1_CFG2 = 0x35
+REG_L0_LCT_PTR = 0x36
+REG_L0_LCT_DATA = 0x37
+REG_MAGIC0 = 0x38
+REG_L1_LCT_PTR = 0x3C
+REG_L1_LCT_DATA = 0x3D
+REG_REFLEX_CFG0 = 0x4C
+REG_REFLEX_CFG1 = 0x4D
+REG_TAPE_CTRL = 0x52
+REG_TAPE_PTR_LO = 0x53
+REG_TAPE_PTR_HI = 0x54
+REG_TAPE_DATA_LO = 0x55
+REG_TAPE_DATA_HI = 0x56
+REG_TAPE_DIV = 0x57
 
 LANE_BASE = {0: 0x10, 1: 0x20}
 OFF_CFG = 0x0
@@ -87,7 +108,8 @@ async def reset_dut(dut, uio_in: int = 0xFF, ext_in: int = 0) -> None:
     dut.rst_n.value = 0
     await ClockCycles(dut.clk, 12)
     dut.rst_n.value = 1
-    await ClockCycles(dut.clk, 4)
+    # Hold CS_n high >= 16 clocks (>= 8 after 2-FF rst_sync_n) so host_ready asserts cleanly
+    await ClockCycles(dut.clk, 16)
 
 
 async def spi_transfer_byte(dut, tx_byte: int, ext_in: int = 0) -> int:
@@ -130,10 +152,19 @@ async def load_program(
     dut, prog: AssembledProgram, start_mask: int = 0x03, ext_in: int = 0
 ) -> None:
     await spi_write(dut, REG_GLOBAL_CTRL, [0x00], ext_in=ext_in)
+    await spi_write(dut, REG_CONFIG_ERR, [0xFF], ext_in=ext_in)
     await spi_write(dut, REG_XBAR_OD_MASK, [prog.od_mask] + prog.xbar_sel_bytes(), ext_in=ext_in)
+    await spi_write(
+        dut,
+        REG_PIN_OWNER_LO,
+        [prog.pin_owner & 0xFF, (prog.pin_owner >> 8) & 0xFF],
+        ext_in=ext_in,
+    )
+    await spi_write(dut, REG_REFLEX_CFG0, [prog.reflex_cfg0, prog.reflex_cfg1], ext_in=ext_in)
     for idx in (0, 1):
         base = LANE_BASE[idx]
         lane = prog.lanes[idx]
+        await spi_write(dut, REG_L0_IMEM_ADDR_HI if idx == 0 else REG_L1_IMEM_ADDR_HI, [0x00], ext_in=ext_in)
         await spi_write(
             dut,
             base + OFF_CFG,
@@ -147,23 +178,26 @@ async def load_program(
             ],
             ext_in=ext_in,
         )
+        await spi_write(dut, REG_L0_CFG2 if idx == 0 else REG_L1_CFG2, [lane.cfg2_byte], ext_in=ext_in)
         if lane.words:
             payload: List[int] = []
             for w in lane.words:
                 payload.append(w & 0xFF)
                 payload.append((w >> 8) & 0xFF)
             await spi_write(dut, base + OFF_IMEM_DATA_LO, payload, ext_in=ext_in)
-        await spi_write(dut, REG_GLOBAL_CTRL, [0x44 if idx == 0 else 0x88], ext_in=ext_in)
+        # CMD_STROBE: L0 = soft_rst|irq_clr|fifo_clr (0x15), L1 = 0x2A
+        await spi_write(dut, REG_CMD_STROBE, [0x15 if idx == 0 else 0x2A], ext_in=ext_in)
     await spi_write(dut, REG_GLOBAL_CTRL, [start_mask & 0x03], ext_in=ext_in)
 
 
 # ---------------------------------------------------------------------------
-# 1. Host loader, CHIP_ID, v2 version, SYS_TIMER
+# 1. Host loader, CHIP_ID (0xA6), MAGIC ("PE3\0"), v3 version, SYS_TIMER, Tape SRAM
 # ---------------------------------------------------------------------------
 @cocotb.test()
 async def test_spi_loader_chip_id_and_regs(dut):
     await reset_dut(dut)
-    assert await spi_read(dut, REG_CHIP_ID, 1) == [0xA5]
+    assert await spi_read(dut, REG_CHIP_ID, 1) == [0xA6]
+    assert await spi_read(dut, REG_MAGIC0, 4) == [0x50, 0x45, 0x33, 0x00]
 
     expected_xbar = [0x03, 0x10, 0x32, 0x54, 0x76]
     await spi_write(dut, REG_XBAR_OD_MASK, expected_xbar)
@@ -172,9 +206,10 @@ async def test_spi_loader_chip_id_and_regs(dut):
     await spi_write(dut, LANE_BASE[0] + OFF_DIV_INT_LO, [65, 0, 27])
     assert await spi_read(dut, LANE_BASE[0] + OFF_DIV_INT_LO, 3) == [65, 0, 27]
 
-    # v2 architecture ID == 2'b10 in IRQ_STATUS[7:6]
+    # v3 architecture ID == 2'b11 and host_ready == 1 in IRQ_STATUS[7:5]
     irq_stat = (await spi_read(dut, REG_IRQ_STATUS, 1))[0]
-    assert (irq_stat >> 6) == 0b10
+    assert (irq_stat >> 6) == 0b11
+    assert ((irq_stat >> 5) & 1) == 1
 
     # Shared 16-bit SYS_TIMER advances monotonically
     t0 = (await spi_read(dut, REG_SYS_TIMER_LO, 1))[0] | (
@@ -185,6 +220,25 @@ async def test_spi_loader_chip_id_and_regs(dut):
         (await spi_read(dut, REG_SYS_TIMER_HI, 1))[0] << 8
     )
     assert ((t1 - t0) & 0xFFFF) >= 100
+
+    # Smoke-test 1024x16 foundry Tape SRAM (u_sram_tape) write + readback!
+    await spi_write(dut, REG_TAPE_CTRL, [0x00])  # HOST_RW
+    await spi_write(dut, REG_TAPE_PTR_LO, [0x00, 0x00])
+    await spi_write(dut, REG_TAPE_DATA_LO, [0x34, 0x12, 0xCD, 0xAB])
+    await spi_write(dut, REG_TAPE_PTR_LO, [0x00, 0x00])
+    await ClockCycles(dut.clk, 6)
+    rb = await spi_read(dut, REG_TAPE_DATA_LO, 4)
+    assert rb == [0x34, 0x12, 0xCD, 0xAB], f"Tape SRAM readback mismatch: {rb}"
+
+    # Verify IMEM write-while-running triggers CONFIG_ERR[0]
+    await spi_write(dut, REG_CONFIG_ERR, [0xFF])
+    await spi_write(dut, REG_GLOBAL_CTRL, [0x01])
+    await spi_write(dut, LANE_BASE[0] + OFF_IMEM_DATA_LO, [0x00, 0x00])
+    err = (await spi_read(dut, REG_CONFIG_ERR, 1))[0]
+    assert (err & 0x01) == 1, f"Expected CONFIG_ERR[0]=1 on IMEM wr while running, got 0x{err:02X}"
+    await spi_write(dut, REG_GLOBAL_CTRL, [0x00])
+    await spi_write(dut, REG_CONFIG_ERR, [0xFF])
+    assert (await spi_read(dut, REG_CONFIG_ERR, 1))[0] == 0x00
 
 
 # ---------------------------------------------------------------------------
@@ -791,6 +845,7 @@ async def test_dual_lane_simultaneous_can_and_10baset(dut):
     combined.xbar_sel = [0, 4, 5, 10, 10, 10, 10, 10]
     combined.lanes[0] = can_prog.lanes[0]
     combined.lanes[1] = eth_prog.lanes[0]
+    combined.pin_owner = (combined.pin_owner & ~0x003F) | (0b10 << 4) | (0b10 << 2) | 0b01
 
     can_payload, eth_payload = [0xAB, 0xCD, 0xEF], [0x55, 0xD5, 0x99]
     exp_crc = crc_init_value(2)
@@ -860,16 +915,18 @@ async def test_lockstep_fuzzer_5120_cycles(dut):
     await spi_write(dut, LANE_BASE[0] + OFF_TX_FIFO, tx0, ext_in=0x00)
     await spi_write(dut, LANE_BASE[1] + OFF_TX_FIFO, tx1, ext_in=0x00)
     await spi_write(dut, REG_GLOBAL_CTRL, [0x03], ext_in=0x00)
-    await ClockCycles(dut.clk, 4)
+    await ClockCycles(dut.clk, 16)
 
     sim = ProtocolSim(prog)
-    sim.ext_in = 0x04
+    sim.ext_in = 0x00
     sim.ext_uio_drive_mask = 0xCC
     sim.ext_uio_in = fuzz_uio_stimulus(0)
     for b in tx0:
         sim.lanes[0].push_tx(b)
     for b in tx1:
         sim.lanes[1].push_tx(b)
+    sim.run(16)
+    sim.ext_in = 0x04
 
     # Release PC=0 SYNC barrier cleanly at FallingEdge for exact zero-offset lockstep
     await FallingEdge(dut.clk)
