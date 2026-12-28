@@ -157,9 +157,11 @@ def test_open_drain_reset_clamp_invariant():
     assert oe_r == 0x00
     sim.step()
     assert sim.rst_sync2 == 0 and sim.get_uio_outputs()[1] == 0x00
-    # Release reset -> stays clamped until 2-FF sync finishes
+    # Release reset -> stays clamped until 2-FF sync finishes even with non-zero pad_oe
     sim.rst_n = 1
-    assert sim.get_uio_outputs()[1] == 0x00
+    sim.pad_oe = 0x0F
+    assert sim.rst_sync2 == 0 and sim.get_uio_outputs()[1] == 0x00
+    sim.pad_oe = 0x00
     sim.step()
     assert sim.get_uio_outputs()[1] == 0x00
 

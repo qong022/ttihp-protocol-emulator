@@ -1,0 +1,15 @@
+; Proof-carrying SPI Mode 0 single-byte pulse window (@ 60 MHz)
+clk 60000000
+clkdiv 1, 0
+lane 0
+shift_out MSB
+@point cs_assert
+  side_set val 0x7 0x0 1 cycle
+  side_set oe  0x7 0x7 1 cycle
+@point clk_low
+  shift_out_bits 1 4 cycles
+@point clk_high
+  side_set val 0x1 0x1 4 cycles
+@point bit_done
+@budget spi_setup_hold: clk_low.enter -> clk_high.enter <= 4 cycles
+@budget spi_bit_period: clk_low.enter -> bit_done.enter <= 8 cycles

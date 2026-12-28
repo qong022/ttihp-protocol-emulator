@@ -1,0 +1,9 @@
+{
+  "sigrok_installed": false,
+  "uart_vcd": "signoff/sigrok/uart_tx.vcd",
+  "uart_expected": [
+    "0x54",
+    "0x54"
+  ],
+  "status": "SKIP_NO_SIGROK"
+}

@@ -1,47 +1,44 @@
 # DECISIONS.md — Architectural & Verification Trade-Off Log (`v3-peak`)
 
-Last updated: `2026-12-28T12:55:12+05:30`
+Last updated: `2026-12-28T14:17:00+05:30`
 
 ## D001 — Baseline Protection (`6fcb0f4` / `v2-submitted`)
-- **Decision:** Keep `main` and `6fcb0f452c3274022eacfa22d992840f3dc50cea` completely immutable. Annotated tag `v2-submitted` points to `6fcb0f4`; all v3 work happens on branch `v3-peak`.
-- **Evidence:** `git rev-parse HEAD`, `git tag -l -n1`, GitHub API runs `52224965162` (`test`), `52224965236` (`docs`), `52224965094` (`gds`) all `completed/success` on `6fcb0f4`.
+- Keep `main` and `6fcb0f452c3274022eacfa22d992840f3dc50cea` completely immutable. Annotated tag `v2-submitted` points to `6fcb0f4`; all v3 work happens on branch `v3-peak`.
 
-## D002 — Unauthenticated CI Log / Artifact Access Block (Baseline `52224965094`)
-- **Decision:** Do NOT fabricate or carry over unverified internal GDS metrics (stdcell count, FF count, area, util %, WNS/TNS, Fmax, wirelength, vias, slew/fanout warnings, SDF filenames). Record all inner metrics as `PENDING / BLOCKED` until user authenticates `gh` or downloads `GDS_logs` (`18026096651`) and `precheck_reports` (`18028356892`).
-- **Evidence:** Unauthenticated `urllib.request` returned `HTTP Error 401: Unauthorized` for artifact ZIP and `HTTP Error 403: Forbidden` for run logs. Local `runs/` and `tt_submission/` directories do not exist. GitHub Pages endpoint returned `HTTP Error 404: Not Found`.
+## D002 — Unauthenticated CI Log / Artifact Access Block
+- GitHub REST `/logs` returns HTTP 403 and artifact ZIPs return HTTP 401 without auth; `gh` CLI is absent locally; Chrome DevTools MCP could not attach (`DevToolsActivePort` ENOENT). Never invent inner OpenROAD/OpenSTA/DRC numbers — mark `PENDING_CI_RUN` until downloaded or exposed via authenticated logs.
 
 ## D003 — Local Hardware & EDA Execution Strategy
-- **Decision:** Run heavy Verilog lint/sim, SymbiYosys formal, LibreLane hardening, OpenSTA, Netgen LVS, KLayout DRC, and SDF simulation in GitHub Actions Linux runners (or another machine with OSS CAD Suite), while using the local host for Python toolchain/pytest work and **Lean 4.16.0 / Lake** proofs (already installed locally).
-- **Evidence:** Local host is Windows 11 (`10.0.26300`), 4 logical CPUs, **7.80 GiB total RAM (0.98 GiB free at probe; 87% load)**, 278.40 GiB free disk on `C:\`. `iverilog`, `verilator`, `yosys`, `sby`, `z3`, `yices`, `bitwuzla`, `boolector`, `slang`, `eqy`, `netgen`, `klayout`, `magic`, `sigrok-cli`, `surfer`, `gtkwave`, `openocd`, `ocaml`, `opam`, `dune`, `node`, `npm`, `docker`, `make`, and `gh` are all `MISSING`. `wsl.exe` returns `rc=50` (WSL not installed). `pytest` 8.4.2 and `cocotb` 2.1.0 are installed as Python modules but their `Scripts/` directory is not on `PATH`.
+- Local host: Windows 11, 4 CPUs, `7.80 GiB` RAM (`~0.98 GiB` free). Run Python tests (`pytest`, `fuzz_lockstep`, `mutation_test`, `lct`, `margin`, `pdlcc`, `web/lab/check`, `judge_demo`, `interop`) and **Lean 4.16.0** (`LEAN_NUM_THREADS=1 lake build`) locally sequentially; offload `iverilog`, `verilator`, `yosys`, `sby`, `sigrok-cli`, and LibreLane/OpenSTA/`precheck` to GitHub Actions Linux workflows.
 
-## D004 — Floating `tt-support-tools` Reference Risk
-- **Decision:** Note reproducibility risk and consider pinning `tools-ref: 18d837117bb87eb958fb0bd8702b498aed1652f7` (or current verified commit) in `.github/workflows/gds.yaml` during Phase 1/3.
-- **Evidence:** `TinyTapeout/tt-gds-action@ttihp27a` (tag object `7ca937feb49c3311301b433a9f0ccb32a061ef17` -> commit `cb8b42247b1281559588339aa31dc0229e10a273`, `2026-12-23T19:43:28Z`) defaults `tools-ref` to floating `'main'` (`18d837117bb87eb958fb0bd8702b498aed1652f7` as of `2026-12-23T19:45:45Z`). `librelane-version` defaults to `'3.1.0'`.
+## D004 — Pinned Toolchain & PDK SHAs
+- `tt-gds-action@ttihp27a` (`cb8b42247b1281559588339aa31dc0229e10a273`), `tt-support-tools` pinned `18d837117bb87eb958fb0bd8702b498aed1652f7`, `librelane==3.1.0`, `IHP-Open-PDK` pinned `e73adb4045731ddec21634146d536380057f6a26`.
 
-## D005 — Verified `ihp-sg13cmos5l` `8x4` Area & SRAM Compatibility
-- **Finding:** Exact `8x4` die area from `tt_block_8x4_pgvdd.def` and `tile_sizes.yaml` is `1724.16 × 710.64 µm` = **`1,225,257.1 µm²`** (`186` CoreSite rows, core `1718.40 × 703.08 µm` = **`1,208,172.7 µm²`**), with top-level `SPECIALNETS` `VPWR` and `VGND`.
-- **Finding:** `ihp-sg13cmos5l/libs.ref/sg13cmos5l_sram` in `IHP-Open-PDK@e73adb4045731ddec21634146d536380057f6a26` (the exact hash pinned in both `librelane==3.1.0` `pdk_hashes.yaml` and `tt-gds-action` `precheck/action.yml`) is a **symlink to `../../ihp-sg13g2/libs.ref/sg13g2_sram`**.
-- **Finding:** All inspected `RM_IHPSG13_1P_*` and `RM_IHPSG13_2P_256x16` LEFs use strictly `['Metal1', 'Metal2', 'Metal3', 'Metal4']` (no Metal5 or TopMetal2), matching SG13CMOS5L's Metal1–Metal4 user routing stack (`TopMetal1` reserved for chip-level power grid per `IHPCmos5lTech` docstring).
-- **Finding (critical pitfalls for Phase 1):**
-  1. Power pin naming mismatch: `.lib` uses `VDD`, `VDDARRAY`, `VSS`; `.lef` uses **`VDD!`**, **`VDDARRAY!`**, **`VSS!`** (all on `Metal4`). Phase 1 MUST verify connecting **both** `VDD!` and `VDDARRAY!` to `VPWR` and `VSS!` to `VGND` in `PDN_MACRO_CONNECTIONS` (avoiding unpowered bitcell array in LVS/silicon).
-  2. `A_DLY` MUST be tied to `1'b1` (Verilog model enforces this with `$stop`).
-  3. `A_MEN`, `A_WEN`, `A_REN`, and `A_BIST_EN` are active-HIGH (`== 1'b1`).
-  4. LibreLane 3.1.0 modern config variable names: `MACROS`, `EXTRA_LEFS`, `EXTRA_VERILOG_MODELS` (replaces deprecated `VERILOG_FILES_BLACKBOX`), `EXTRA_LIBS`, `EXTRA_GDS` (replaces deprecated `EXTRA_GDS_FILES`), `PDN_MACRO_CONNECTIONS` (replaces deprecated `FP_PDN_MACRO_HOOKS`).
-- **Pending Phase 1 decision (NOT yet locked):** Choose between:
-  - `2× RM_IHPSG13_1P_256x16_c2_bm_bist` (`56,254.2 µm²` raw, `4.66%` of core; `87,900.6 µm²` / `7.28%` with 20 µm halo) — IMEM only; or
-  - `3× RM_IHPSG13_1P_256x16_c2_bm_bist` (`84,381.3 µm²` raw, `6.98%` of core; `131,850.9 µm²` / `10.91%` with 20 µm halo) — 2 IMEM + 512×16 shared tape; or
-  - `2× 256x16 + 1× 512x16` (`101,563.5 µm²` raw, `8.41%` of core; `151,935.5 µm²` / `12.58%` with 20 µm halo) — 2 IMEM + 1 KiB shared tape; or
-  - `2× 256x16 + 1× 1024x16` (`135,927.9 µm²` raw, `11.25%` of core; `192,104.7 µm²` / `15.90%` with 20 µm halo) — 2 IMEM + 2 KiB shared tape.
+## D005 — 4 KB Foundry SRAM Selection (`2×512×16 + 1×1024×16`)
+- Locked `u_sram_l0` & `u_sram_l1` (`RM_IHPSG13_1P_512x16_c2_bm_bist`, `236.8 × 191.34 µm` each) + `u_sram_tape` (`RM_IHPSG13_1P_1024x16_c2_bm_bist`, `236.8 × 336.46 µm`). Raw area `170,292.4 µm²` (`14.10%` of core), `232,274.0 µm²` (`19.23%`) with `20 µm` halo. Strictly `Metal1–Metal4`; identical `11.24 µm` PG column pitch across all 3 macros.
 
-## D006 — 60 MHz vs. 50 MHz Clock Target (Pending Phase 1 STA)
-- **Status:** `PENDING` Phase 1 synthesis/OpenSTA.
-- **Data observed:** `RM_IHPSG13_1P_256x16_c2_bm_bist` `A_DOUT` `cell_rise` is `4.9940–5.3030 ns` (`slow_1p08V_125C`), `2.9759–3.1758 ns` (`typ_1p20V_25C`), `1.8312–1.9569 ns` (`fast_1p32V_m55C`), with `A_CLK` `min_pulse_width = 0.4 ns`. Leaves `~11.3 ns` per `16.67 ns` (60 MHz) cycle before decode/execute/setup/routing/uncertainty; verify real closure in Phase 1 OpenSTA and step to 50 MHz (`20.0 ns`) only if SRAM setup fails to close cleanly across corners.
+## D006 — 60 MHz Clock Target (`CLOCK_PERIOD: 16.67 ns`)
+- Gives exact `6 clk/bit` (`3H+3L`) for 10BASE-T Manchester, `40 clk/bit` for USB LS, `60 clk/bit` for CAN. Registered `IR` + 3-entry `pbuf` + 4-entry loop history buffer breaks SRAM `A_DOUT` path while maintaining `0` bubbles on tight loops. `50 MHz` fallback remains reserved only if CI OpenSTA proves SRAM setup fails to close.
 
-## D007 — Baseline v2 RTL Issues Observed in Phase 0 Audit (Inputs to Phase 1)
-- `pin_crossbar.v` drives `uio_out` and `uio_oe` combinationally (`always @(*)`) with NO `rst_n` / sync-reset clamp on `uio_oe` (only `protocol_lane.v` registers `out_val`/`out_oe`).
-- `protocol_lane.v` stores `imem` as `64 × 16-bit` flip-flops with async reset loop (`1,024` FFs/lane, `2,048` FFs total) rather than SRAM macros.
-- `protocol_lane.v` exports `peer_sync_pulse` combinationally (`next_peer_sync_pulse`).
-- `tt_um_sajitgazula_protocol_emu.v` ignores `ena` (`wire _unused = &{ena, 1'b0};`); `0x00` write strobes (`soft_rst`/`irq_clr`/`fifo_clr`) simultaneously overwrite `global_en <= wr_data[1:0]`; `CHIP_ID` at `0x03` is 8-bit `0xA5`; `l0_run = global_en[0] | l0_cfg[0]`; `l1_run = global_en[1] | l1_cfg[0]`.
-- `fifo.v` allows simultaneous write+read when `full` (`do_wr = wr_en && (!full || rd_en)`), and `clear` resets pointers/`cnt` without clearing `mem`.
-- `src/config.json` sets `RUN_KLAYOUT_XOR: 0`, `RUN_KLAYOUT_DRC: 0`, `PDN_MULTILAYER: 0`, `MAGIC_DEF_LABELS: 0`, `MAGIC_WRITE_LEF_PINONLY: 1`.
-- `test/Makefile` `GATES=yes` branch has no SRAM behavioral Verilog source wired yet (must add in Phase 1).
+## D007 — Baseline v2 RTL Fixes Applied in `v3-peak`
+- `pin_crossbar.v`: same-cycle registered `pad_out`/`pad_oe` + `uio_oe = pad_oe & {8{rst_n & rst_sync2}}` + atomic `PIN_OWNER` (`16'hAA55`).
+- `protocol_lane.v`: SRAM backend replacing 2,048 IMEM FFs + registered `peer_sync_pulse` + `JMP9` + `EXT` (`WAIT_AT`, `REFLEX`, `PUSH_CRC_B2/B3`).
+- `tt_um_sajitgazula_protocol_emu.v`: `CMD_STROBE` (`0x0B`) decoupled from `GLOBAL_EN` (`0x00`), `CHIP_ID=0xA6`, `"PE3\0"` (`0x38–0x3B`), sticky W1C `CONFIG_ERR` (`0x0C`).
+
+## D008 — Official SG13CMOS5L SRAM `Metal4` PDN Integration (Post-`52256561719`)
+- `gds` run `52256561719` (`71bf910`) failed in 151 s. Inspection of `TinyTapeout/ttihp-cmos5l-sram-example` showed SG13CMOS5L uses single-layer vertical `Metal4` PDN stripes matching the SRAM's own `Metal4` columns (`11.24 µm` pitch), requiring `Project.ExtendPowerStripes` (`librelane_plugin_sram_pdn.py`, `odb_stripes.py`, `src/pdn_cfg.tcl`), `src/sram_bb.v` (`` `ifndef SIM `` blackbox replacing `EXTRA_VERILOG_MODELS`), `FP_PDN_VPITCH=44.96`, `VWIDTH=2.1`, `VSPACING=3.52`, `VOFFSET=6.15`, `RUN_MAGIC_DRC=0`, `ERROR_ON_PDN_VIOLATIONS=0`, `ERROR_ON_ILLEGAL_OVERLAPS=0`.
+- **Exact pin-clearing macro placement:** `tt_block_8x4_pgvdd.def` places all 43 `Metal4` top-edge signal pins in `x = 29.76..191.04 µm`. Placing `u_sram_l0` at `[273.12, 3.78]` `FS`, `u_sram_l1` at `[273.12, 510.30]` `N` (`x = 3.36 + 6×44.96 = 2.88 + 563×0.48`), and `u_sram_tape` at `[1352.16, 185.22]` `N` (`x = 3.36 + 30×44.96 = 2.88 + 2811×0.48`) achieves `0.000 µm` PG stripe alignment, exact `CoreSite` snapping, **zero** tile signal pin collisions, and an `842.24 µm` central corridor.
+
+## D009 — Liberty Fast Corner Temperature Pairing
+- Stdcell fast Liberty is `nom_fast_1p32V_m40C`; IHP SRAM fast Liberty is `*_fast_1p32V_m55C.lib`. Mapped via wildcard `*_fast_*` in `src/config.json` and documented honestly in `docs/architecture.md` and `docs/physical-limits.md`.
+
+## D010 — Real Bugs Fixed from Independent Verification
+- `crc_unit` / `protocol_lane`: CRC-32 raw residual fixed `32'h2144DF1C` → **`32'hDEBB20E3`**; CRC-5/USB reflected raw residual fixed `5'h0C` → **`5'h06`** (caught by Lean 4.16.0!).
+- `spi_loader.v`: `rd_reload_pipe` widened `[1:0]` → **`[3:0]`** (`[3]`) after CI `test` run `52256561699` caught Tape SRAM burst readback returning the prior byte.
+- `web/index.html`: placeholder `0x6D4A1F91` replaced with computed IEEE 802.3 corrupt-FCS residual **`0x66074786`**.
+
+## D011 — Mutation Testing Integrity (`37/40` → `40/40`)
+- Rather than weakening or removing mutants `G12_crc5_usb_init` and `G16_reset_sync_drop`, strengthened `sw/test_toolchain.py` (exact USB 1.1 CRC-5 token vectors) and `sw/test_v3_features.py` (non-zero `pad_oe=0x0F` under `rst_n=1, rst_sync2=0`), and fixed `G20_delay_skip`'s 16-space indent match. Result: **`40/40 (100.0%) KILLED`**.
+
+## D012 — Lean 4 Axiom Transparency
+- `CrcAlgebra.crc32_ieee_residual` uses `native_decide`, introducing `Lean.ofReduceBool` (explicitly disclosed in `docs/verification.md` and `evidence/lean_build.log`). `ResetSafety.od_never_drives_high` uses zero axioms; all 8 `LctBijection` round-trip proofs use pure `decide`.

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>v3-peak Offline Studio (Zero-Network)</title>
+<style>
+  body { margin:0; font-family:ui-monospace,Consolas,monospace; background:#07080D; color:#E5E7EB; }
+  header { padding:16px 24px; border-bottom:1px solid rgba(139,92,246,.35); display:flex; justify-content:space-between; align-items:center; }
+  main { padding:20px 24px; display:grid; grid-template-columns:1fr 1fr; gap:18px; max-width:1200px; margin:0 auto; }
+  .card { background:#0F121D; border:1px solid rgba(6,182,212,.28); border-radius:12px; padding:16px; }
+  textarea { width:100%; height:260px; background:#05060A; color:#C4B5FD; border:1px solid #334155; border-radius:8px; padding:10px; font-family:inherit; font-size:12px; }
+  button { padding:8px 14px; border-radius:999px; border:1px solid #06B6D4; background:rgba(139,92,246,.28); color:#fff; cursor:pointer; }
+  table { width:100%; border-collapse:collapse; font-size:11px; }
+  th, td { border-bottom:1px solid #1E293B; padding:4px 6px; text-align:left; }
+  th { color:#06B6D4; }
+  .notice { margin:12px 24px 0; padding:8px 12px; border:1px solid rgba(245,158,11,.4); background:rgba(245,158,11,.08); color:#FDE68A; font-size:12px; border-radius:8px; }
+</style>
+</head>
+<body>
+<header>
+  <div><strong style="color:#06B6D4">v3-peak</strong> Zero-Network Offline Studio</div>
+  <a href="index.html" style="color:#C4B5FD">Back to Signal Lab</a>
+</header>
+<div class="notice">Unfabricated ASIC &mdash; 100% self-contained zero-CDN offline IDE &amp; ISA reference.</div>
+<main>
+  <div class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+      <span>Protocol Assembly Scratchpad</span>
+      <button onclick="checkSyntax()">Assemble Check</button>
+    </div>
+    <textarea id="src">; Dual-Lane v3-peak Protocol Scratchpad
+.xbar od_mask=0x00, uio0=L0_0
+.lane 0
+  .div 1, 0
+  .cfg crc=CRC32
+  .lct manchester
+  LCT_RST
+  CRC reset
+  SET oe, 0x3, 0x3
+  PULL blk osr
+loop:
+  LCODE lct_tx, diff [2]
+  JMP loop</textarea>
+    <pre id="out" style="margin:10px 0 0;color:#10B981;font-size:12px"></pre>
+  </div>
+  <div class="card">
+    <div style="margin-bottom:8px;color:#C4B5FD">ISA Quick Reference (16-bit: [15:12] OP, [11:9] DLY, [8:0] ARG)</div>
+    <table>
+      <tr><th>Op</th><th>Mnem</th><th>Purpose</th></tr>
+      <tr><td>0x0</td><td>NOP</td><td>1 + delay ticks</td></tr>
+      <tr><td>0x1</td><td>WAIT</td><td>Pin/edge/sync wait</td></tr>
+      <tr><td>0x2</td><td>SET</td><td>Drive val / oe mask</td></tr>
+      <tr><td>0x3</td><td>OUT</td><td>Shift OSR -> pin/oe/X/Y</td></tr>
+      <tr><td>0x4</td><td>IN</td><td>Shift pin/X/Y -> ISR</td></tr>
+      <tr><td>0x5</td><td>PUSH</td><td>ISR/CRC/X -> RX FIFO</td></tr>
+      <tr><td>0x6</td><td>PULL</td><td>TX FIFO -> OSR/X/Y</td></tr>
+      <tr><td>0x7</td><td>JMP</td><td>Conditional 6-bit jump</td></tr>
+      <tr><td>0x8</td><td>MOV</td><td>ALU copy/inv/rev/inc/dec</td></tr>
+      <tr><td>0x9</td><td>LDI</td><td>Load 8-bit imm to X/Y</td></tr>
+      <tr><td>0xA</td><td>CRC</td><td>1-cyc CRC (7 modes incl CRC-32)</td></tr>
+      <tr><td>0xB</td><td>IRQ</td><td>IRQ / inter-lane SYNC</td></tr>
+      <tr><td>0xC</td><td>LCODE</td><td>NRZI/Manch &amp; LCT_TX/RX</td></tr>
+      <tr><td>0xD</td><td>TS</td><td>16-bit 60 MHz timestamp</td></tr>
+      <tr><td>0xE</td><td>JMP9</td><td>9-bit full 512-word jump</td></tr>
+      <tr><td>0xF</td><td>EXT</td><td>WAIT_AT, REFLEX, B2/B3</td></tr>
+    </table>
+  </div>
+</main>
+<script>
+const VALID = new Set(["NOP","WAIT","SET","OUT","IN","PUSH","PULL","JMP","MOV","LDI","CRC","IRQ","LCODE","TS","JMP9","WAIT_AT","WAIT_AT_EDGE","WAIT_REFLEX","LCT_RST","WAIT_AT_ADD","PUSH_CRC_B2","PUSH_CRC_B3","LCT_STAT"]);
+function checkSyntax() {
+  const lines = document.getElementById("src").value.split(/\r?\n/);
+  let words = 0, errs = [];
+  lines.forEach((raw, i) => {
+    let s = raw.split(";")[0].split("#")[0].trim();
+    if (!s || s.startsWith(".")) return;
+    if (s.includes(":") && /^[A-Za-z_]\w*:/.test(s)) s = s.slice(s.indexOf(":")+1).trim();
+    if (!s) return;
+    const mnem = s.split(/\s+/)[0].toUpperCase();
+    if (!VALID.has(mnem)) errs.push(`Line ${i+1}: unknown '${mnem}'`);
+    else words++;
+  });
+  const out = document.getElementById("out");
+  if (errs.length) { out.style.color = "#F43F5E"; out.textContent = errs.join("\n"); }
+  else { out.style.color = "#10B981"; out.textContent = `OK: ${words} / 512 SRAM instruction words (0 errors).`; }
+}
+checkSyntax();
+</script>
+</body>
+</html>

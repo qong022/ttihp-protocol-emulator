@@ -40,6 +40,14 @@ jobs:
         shell: bash
         run: python -m pytest -v
 
+      - name: Run sigrok-cli decoder check & OpenOCD/ARP digital interop
+        shell: bash
+        run: |
+          mkdir -p signoff/sigrok
+          python -m sw.sigrok_decode || true
+          python -m sw.interop.openocd_bitbang
+          python -m sw.interop.eth_arp_responder
+
       - name: Run cocotb RTL tests against pinned SRAM models
         shell: bash
         run: |

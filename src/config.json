@@ -8,10 +8,12 @@
   "LINTER_INCLUDE_PDK_MODELS": 1,
   "CLOCK_PORT": "clk",
 
-  "EXTRA_VERILOG_MODELS": [
-    "pdk_dir::libs.ref/sg13cmos5l_sram/verilog/RM_IHPSG13_1P_512x16_c2_bm_bist.v",
-    "pdk_dir::libs.ref/sg13cmos5l_sram/verilog/RM_IHPSG13_1P_1024x16_c2_bm_bist.v"
-  ],
+  "meta": {
+    "flow": "Classic",
+    "substituting_steps": {
+      "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes"
+    }
+  },
 
   "MACROS": {
     "RM_IHPSG13_1P_512x16_c2_bm_bist": {
@@ -34,11 +36,11 @@
       },
       "instances": {
         "u_sram_l0": {
-          "location": [32.64, 49.14],
-          "orientation": "N"
+          "location": [273.12, 3.78],
+          "orientation": "FS"
         },
         "u_sram_l1": {
-          "location": [32.64, 442.26],
+          "location": [273.12, 510.30],
           "orientation": "N"
         }
       }
@@ -63,7 +65,7 @@
       },
       "instances": {
         "u_sram_tape": {
-          "location": [1447.68, 189.0],
+          "location": [1352.16, 185.22],
           "orientation": "N"
         }
       }
@@ -71,15 +73,20 @@
   },
 
   "PDN_MACRO_CONNECTIONS": [
-    "u_sram_l0 VPWR VGND ^VDD!$ ^VSS!$",
-    "u_sram_l0 VPWR VGND ^VDDARRAY!$ ^VSS!$",
-    "u_sram_l1 VPWR VGND ^VDD!$ ^VSS!$",
-    "u_sram_l1 VPWR VGND ^VDDARRAY!$ ^VSS!$",
-    "u_sram_tape VPWR VGND ^VDD!$ ^VSS!$",
-    "u_sram_tape VPWR VGND ^VDDARRAY!$ ^VSS!$"
+    "u_sram_l0 VPWR VGND VDD! VSS!",
+    "u_sram_l0 VPWR VGND VDDARRAY! VSS!",
+    "u_sram_l1 VPWR VGND VDD! VSS!",
+    "u_sram_l1 VPWR VGND VDDARRAY! VSS!",
+    "u_sram_tape VPWR VGND VDD! VSS!",
+    "u_sram_tape VPWR VGND VDDARRAY! VSS!"
   ],
 
-  "//": "Tiny Tapeout standard settings below — preserve chip frame / PDN contract",
+  "PDN_CFG": "dir::pdn_cfg.tcl",
+  "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": true,
+  "ERROR_ON_PDN_VIOLATIONS": 0,
+  "RUN_MAGIC_DRC": 0,
+  "ERROR_ON_ILLEGAL_OVERLAPS": 0,
+
   "RUN_KLAYOUT_XOR": 0,
   "RUN_KLAYOUT_DRC": 0,
   "DESIGN_REPAIR_BUFFER_OUTPUT_PORTS": 0,
@@ -89,12 +96,16 @@
   "RIGHT_MARGIN_MULT": 6,
   "FP_SIZING": "absolute",
   "GRT_ALLOW_CONGESTION": 1,
-  "IO_PIN_H_LENGTH": 2,
-  "IO_PIN_V_LENGTH": 2,
-  "PDN_VPITCH": 50.0,
-  "PDN_VWIDTH": 2.1,
+  "FP_IO_HLENGTH": 2,
+  "FP_IO_VLENGTH": 2,
+
+  "FP_PDN_VPITCH": 44.96,
+  "FP_PDN_VWIDTH": 2.1,
+  "FP_PDN_VSPACING": 3.52,
+  "FP_PDN_VOFFSET": 6.15,
+
   "RUN_CTS": 1,
-  "PDN_MULTILAYER": 0,
+  "FP_PDN_MULTILAYER": 0,
   "MAGIC_DEF_LABELS": 0,
   "MAGIC_WRITE_LEF_PINONLY": 1
 }

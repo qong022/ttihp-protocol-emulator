@@ -1,0 +1,23 @@
+{"log":
+ [{"message":
+   ".> LEAN_PATH=.\\.\\.lake\\build\\lib PATH c:\\Users\\movya\\.elan\\toolchains\\leanprover--lean4---v4.16.0\\bin\\lean.exe .\\.\\.\\.\\ProtocolProofs.lean -R .\\.\\.\\. -o .\\.\\.lake\\build\\lib\\ProtocolProofs.olean -i .\\.\\.lake\\build\\lib\\ProtocolProofs.ilean -c .\\.\\.lake\\build\\ir\\ProtocolProofs.c --json",
+   "level": "trace"},
+  {"message":
+   ".\\.\\.\\.\\ProtocolProofs.lean:7:0: 'ResetSafety.od_never_drives_high' does not depend on any axioms",
+   "level": "info"},
+  {"message":
+   ".\\.\\.\\.\\ProtocolProofs.lean:8:0: 'ResetSafety.combined_pad_safety' depends on axioms: [propext, Quot.sound]",
+   "level": "info"},
+  {"message":
+   ".\\.\\.\\.\\ProtocolProofs.lean:9:0: 'DeadlineCert.checkBudget_sound' depends on axioms: [propext]",
+   "level": "info"},
+  {"message":
+   ".\\.\\.\\.\\ProtocolProofs.lean:10:0: 'DeadlineCert.unbounded_step_rejected' depends on axioms: [propext]",
+   "level": "info"},
+  {"message":
+   ".\\.\\.\\.\\ProtocolProofs.lean:11:0: 'CrcAlgebra.crc32_ieee_residual' depends on axioms: [propext, Lean.ofReduceBool, Quot.sound]",
+   "level": "info"},
+  {"message":
+   ".\\.\\.\\.\\ProtocolProofs.lean:12:0: 'LctBijection.usb_ls_nrzi_stuff_roundtrip' depends on axioms: [propext]",
+   "level": "info"}],
+ "depHash": "10131664173297378602"}

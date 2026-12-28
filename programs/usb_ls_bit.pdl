@@ -1,0 +1,11 @@
+; Proof-carrying USB 1.1 Low-Speed 1.500 Mbit/s bit cell (@ 60 MHz, 40 cyc exact)
+clk 60000000
+clkdiv 1, 0
+lane 0
+lct usb_ls_nrzi_stuff
+crc CRC16_USB
+@point bit_start
+  emit LCODE lct_tx, diff [7]
+  delay 32
+@point bit_end
+@budget usb_ls_bit: bit_start.enter -> bit_end.enter <= 40 cycles

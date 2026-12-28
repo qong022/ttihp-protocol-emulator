@@ -1,0 +1,5 @@
+{"log":
+ [{"message":
+   ".> LEAN_PATH=.\\.\\.lake\\build\\lib PATH c:\\Users\\movya\\.elan\\toolchains\\leanprover--lean4---v4.16.0\\bin\\lean.exe .\\.\\.\\.\\ProtocolProofs\\ResetSafety.lean -R .\\.\\.\\. -o .\\.\\.lake\\build\\lib\\ProtocolProofs\\ResetSafety.olean -i .\\.\\.lake\\build\\lib\\ProtocolProofs\\ResetSafety.ilean -c .\\.\\.lake\\build\\ir\\ProtocolProofs\\ResetSafety.c --json",
+   "level": "trace"}],
+ "depHash": "5199780832522132793"}

@@ -243,7 +243,7 @@ module protocol_lane (
     assign crc_out            = crc_reg;
     assign crc_match          = (crc_mode == 3'b110) ? (crc_reg == 32'hDEBB20E3) :
                                 (crc_mode == 3'b101) ? (crc_reg[15:0] == 16'hB001) :
-                                (crc_mode == 3'b100) ? (crc_reg[4:0]  == 5'h0C) :
+                                (crc_mode == 3'b100) ? (crc_reg[4:0]  == 5'h06) :
                                                        (crc_reg[15:0] == 16'h0000);
     assign pc_out             = pc;
     assign ir_valid_out       = ir_valid;

@@ -1,0 +1,25 @@
+name: pages
+on:
+  push:
+    branches: [v3-peak, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  deploy:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+      - name: Package Offline Studio & verify web lab
+        run: |
+          python3 sw/package_web.py
+          python3 web/lab/check.py
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+      - uses: actions/deploy-pages@v4

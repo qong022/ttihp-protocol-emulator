@@ -12,7 +12,13 @@ generator so Verilog and `sw/sim.py` are cross-checked cycle-by-cycle across
 from __future__ import annotations
 
 import random
+import sys
+from pathlib import Path
 from typing import Dict, List, Tuple
+
+_REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
 
 from sw.asm import AssembledProgram, LaneProgram, assemble
 from sw.sim import ProtocolSim
@@ -185,7 +191,17 @@ def run_local_fuzz(cycles: int = FUZZ_CYCLES_DEFAULT, seed: int = 2026) -> dict:
 
 
 def main() -> None:
-    stats = run_local_fuzz()
+    import argparse, json
+    from pathlib import Path
+    parser = argparse.ArgumentParser(description="Run constrained-random dual-lane lockstep fuzzer.")
+    parser.add_argument("--cycles", type=int, default=100_000)
+    parser.add_argument("--seed", type=int, default=2026)
+    parser.add_argument("--out", type=Path, default=None)
+    args = parser.parse_args()
+    stats = run_local_fuzz(cycles=args.cycles, seed=args.seed)
+    if args.out is not None:
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(stats, indent=2) + "\n", encoding="utf-8")
     print(f"Fuzz OK (seed={stats['seed']}, cycles={stats['cycles']}):")
     for k, v in stats.items():
         print(f"  {k}: {v}")

@@ -1,0 +1,27 @@
+{
+  "committed_date": "2026-12-28",
+  "purpose": "Pre-committed blind candidate pool (20 protocols NOT yet implemented before draw)",
+  "draw_count": 4,
+  "candidates": [
+    "hdmi_cec",
+    "iso7816_smartcard",
+    "modbus_rtu",
+    "spacewire_ds",
+    "onewire_overdrive",
+    "irda_sir",
+    "biss_c",
+    "endat_2_2",
+    "j1850_vpw",
+    "flexray_slot",
+    "cc_link",
+    "dmx_rdm",
+    "nmea_0183",
+    "futaba_sbus",
+    "tbs_crsf",
+    "qi_ask_preamble",
+    "knx_tp1",
+    "mbus_en13757",
+    "profibus_dp",
+    "lin_2_2_diag"
+  ]
+}

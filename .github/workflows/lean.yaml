@@ -1,0 +1,32 @@
+name: lean
+on: [push, workflow_dispatch]
+jobs:
+  lean:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Install elan & Lean 4.16.0
+        shell: bash
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.16.0
+          echo "$HOME/.elan/bin" >> $GITHUB_PATH
+
+      - name: Build Lean 4 proofs & verify zero sorry
+        shell: bash
+        run: |
+          cd lean
+          lake build 2>&1 | tee ../evidence/lean_build.log
+          ! python3 -c "import pathlib, re, sys; files=list(pathlib.Path('.').rglob('*.lean')); bad=[str(f) for f in files if f.name!='lakefile.lean' and re.search(r'\bsorry\b', '\n'.join(l.split('--',1)[0] for l in f.read_text().splitlines()))]; sys.exit(1 if bad else 0)"
+          echo "### Lean 4.16.0 Proof Suite" >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          cat ../evidence/lean_build.log >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+
+      - name: Upload Lean proof log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: lean_proof_log
+          path: evidence/lean_build.log

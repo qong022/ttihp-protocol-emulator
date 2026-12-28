@@ -1,0 +1,35 @@
+{
+  "status": "PASS",
+  "note": "Unfabricated ASIC \u2014 digital model sweep (not silicon voltage/temp shmoo)",
+  "total_points": 775,
+  "protocols": {
+    "uart": {
+      "points": 300,
+      "pass_points": 150,
+      "analytical_agreement": 276,
+      "agreement_pct": 92.0,
+      "svg": "docs/assets/shmoo_uart.svg"
+    },
+    "spi": {
+      "points": 144,
+      "pass_points": 100,
+      "analytical_agreement": 144,
+      "agreement_pct": 100.0,
+      "svg": "docs/assets/shmoo_spi.svg"
+    },
+    "i2c": {
+      "points": 100,
+      "pass_points": 57,
+      "analytical_agreement": 100,
+      "agreement_pct": 100.0,
+      "svg": "docs/assets/shmoo_i2c.svg"
+    },
+    "manchester": {
+      "points": 231,
+      "pass_points": 137,
+      "analytical_agreement": 231,
+      "agreement_pct": 100.0,
+      "svg": "docs/assets/shmoo_manchester.svg"
+    }
+  }
+}

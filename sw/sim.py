@@ -124,7 +124,8 @@ def crc_matches(crc: int, mode: int) -> bool:
     if mode == 5:
         return (crc & 0xFFFF) == 0xB001
     if mode == 4:
-        return (crc & 0x1F) == 0x0C
+        # CRC-5/USB reflected raw residue = 0x06 (bit-reverse of 0x0C, ~0x19)
+        return (crc & 0x1F) == 0x06
     return (crc & 0xFFFF) == 0x0000
 
 

@@ -1,0 +1,18 @@
+; Proof-carrying UART 8N1 TX bit-cell specification (115200 baud @ 60 MHz)
+clk 60000000
+clkdiv 65, 27
+lane 0
+shift_out LSB
+@point setup
+  side_set val 0x1 1 1 cycle
+  side_set oe  0x1 1 1 cycle
+@point start_bit
+  bit 8 cycles 0
+@point end_start
+@point data_byte
+  shift_out_bits 1 8 cycles
+@point stop_bit
+  bit 8 cycles 1
+@point done
+@budget uart_start_width: start_bit.enter -> end_start.enter <= 8 cycles
+@budget uart_setup_fast:  setup.enter -> start_bit.enter <= 2 cycles

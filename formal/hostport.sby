@@ -1,0 +1,21 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+bmc: depth 16
+cover: mode cover
+cover: depth 16
+
+[engines]
+smtbmc yices
+
+[script]
+read -formal formal_hostport.sv
+read -formal spi_loader.v
+prep -top formal_hostport
+
+[files]
+formal_hostport.sv
+../src/spi_loader.v

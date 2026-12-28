@@ -1,0 +1,11 @@
+; Proof-carrying CAN 1.000 Mbit/s bit cell (@ 60 MHz, 60 cyc exact)
+clk 60000000
+clkdiv 1, 0
+lane 0
+lct can_stuff
+crc CRC15
+xbar od_mask=0x01, uio0=L0_0
+@point sof_start
+  bit 60 cycles 0
+@point sof_end
+@budget can_sof_exact: sof_start.enter -> sof_end.enter <= 60 cycles

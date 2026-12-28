@@ -12,7 +12,8 @@ PROJECT_SOURCES = \
 	fifo.v \
 	lct_unit.v \
 	reflex_crossbar.v \
-	sram_subsystem.v
+	sram_subsystem.v \
+	sram_bb.v
 
 PDK ?= ihp-sg13cmos5l
 PDK_CELL_PREFIX = $(patsubst ihp-%,%,$(PDK))

@@ -100,7 +100,7 @@ module spi_loader (
     reg [6:0] cmd_addr;
     reg [7:0] rx_shift;
     reg [7:0] tx_shift;
-    reg [1:0] rd_reload_pipe;
+    reg [3:0] rd_reload_pipe;
 
     wire [7:0] rx_next = {rx_shift[6:0], mosi_sample};
 
@@ -144,7 +144,7 @@ module spi_loader (
             cmd_addr       <= 7'd0;
             rx_shift       <= 8'h00;
             tx_shift       <= 8'h00;
-            rd_reload_pipe <= 2'b00;
+            rd_reload_pipe <= 4'b0000;
             wr_en          <= 1'b0;
             wr_addr        <= 7'd0;
             wr_data        <= 8'h00;
@@ -157,7 +157,7 @@ module spi_loader (
             l0_rx_pop      <= 1'b0;
             l1_rx_pop      <= 1'b0;
             tape_rd_adv    <= 1'b0;
-            rd_reload_pipe <= {rd_reload_pipe[0], 1'b0};
+            rd_reload_pipe <= {rd_reload_pipe[2:0], 1'b0};
 
             if (!host_ready || !cs_active) begin
                 // Abort any partial frame cleanly on CS_n high or before host_ready
@@ -166,10 +166,10 @@ module spi_loader (
                 cmd_rw         <= 1'b0;
                 rx_shift       <= 8'h00;
                 tx_shift       <= 8'h00;
-                rd_reload_pipe <= 2'b00;
+                rd_reload_pipe <= 4'b0000;
             end else begin
-                // Reload MISO shift register 2 clk cycles after pop so FIFO/ptr has updated
-                if (rd_reload_pipe[1]) begin
+                // Reload MISO shift register 4 clk cycles after pop so FIFO AND Tape SRAM prefetch settle
+                if (rd_reload_pipe[3]) begin
                     tx_shift <= rd_data;
                 end
 

@@ -1,0 +1,17 @@
+; Proof-carrying 10BASE-T Ethernet Manchester TX half-bit spec (@ 60 MHz, 3H+3L = 10.000 Mbit/s)
+clk 60000000
+clkdiv 1, 0
+lane 0
+lct manchester
+crc CRC32
+xbar od_mask=0x00, uio0=L0_0, uio1=L0_1
+@point init
+  side_set val 0x3 0 1 cycle
+  side_set oe  0x3 3 1 cycle
+@point bit_start
+  emit LCODE lct_tx, diff [2]
+@point mid_bit
+  emit LCODE lct_tx, diff [2]
+@point bit_end
+@budget eth_half_bit: bit_start.enter -> mid_bit.enter <= 3 cycles
+@budget eth_full_bit: bit_start.enter -> bit_end.enter <= 6 cycles

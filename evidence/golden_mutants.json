@@ -1,0 +1,168 @@
+{
+  "suite": "golden_model_sw_sim_py",
+  "killed": 40,
+  "total": 40,
+  "kill_rate_pct": 100.0,
+  "results": [
+    {
+      "id": "G01_crc8_poly",
+      "status": "KILLED"
+    },
+    {
+      "id": "G02_crc16_ccitt_poly",
+      "status": "KILLED"
+    },
+    {
+      "id": "G03_crc15_can_poly",
+      "status": "KILLED"
+    },
+    {
+      "id": "G04_crc8_maxim_poly",
+      "status": "KILLED"
+    },
+    {
+      "id": "G05_crc5_usb_poly",
+      "status": "KILLED"
+    },
+    {
+      "id": "G06_crc16_usb_poly",
+      "status": "KILLED"
+    },
+    {
+      "id": "G07_crc32_poly",
+      "status": "KILLED"
+    },
+    {
+      "id": "G08_crc32_residual",
+      "status": "KILLED"
+    },
+    {
+      "id": "G09_crc16_usb_init",
+      "status": "KILLED"
+    },
+    {
+      "id": "G10_crc32_init",
+      "status": "KILLED"
+    },
+    {
+      "id": "G11_crc_byte_refl_dir",
+      "status": "KILLED"
+    },
+    {
+      "id": "G12_crc5_usb_init",
+      "status": "KILLED"
+    },
+    {
+      "id": "G13_od_allows_high",
+      "status": "KILLED"
+    },
+    {
+      "id": "G14_od_oe_invert",
+      "status": "KILLED"
+    },
+    {
+      "id": "G15_reset_clamp_drop",
+      "status": "KILLED"
+    },
+    {
+      "id": "G16_reset_sync_drop",
+      "status": "KILLED"
+    },
+    {
+      "id": "G17_pin_owner_ignore",
+      "status": "KILLED"
+    },
+    {
+      "id": "G18_fjoin_tx_cap_8",
+      "status": "KILLED"
+    },
+    {
+      "id": "G19_fjoin_rx_tx_open",
+      "status": "KILLED"
+    },
+    {
+      "id": "G20_delay_skip",
+      "status": "KILLED"
+    },
+    {
+      "id": "G21_jmp_xdec_no_dec",
+      "status": "KILLED"
+    },
+    {
+      "id": "G22_jmp_xeq0_inv",
+      "status": "KILLED"
+    },
+    {
+      "id": "G23_jmp9_mask_6bit",
+      "status": "KILLED"
+    },
+    {
+      "id": "G24_mov_inv_noop",
+      "status": "KILLED"
+    },
+    {
+      "id": "G25_mov_rev_noop",
+      "status": "KILLED"
+    },
+    {
+      "id": "G26_mov_inc_dec",
+      "status": "KILLED"
+    },
+    {
+      "id": "G27_mov_dec_inc",
+      "status": "KILLED"
+    },
+    {
+      "id": "G28_frac_div_no_carry",
+      "status": "KILLED"
+    },
+    {
+      "id": "G29_fifo_push_drops_ovf",
+      "status": "KILLED"
+    },
+    {
+      "id": "G30_lct_tx_ignore_consume",
+      "status": "KILLED"
+    },
+    {
+      "id": "G31_lct_rx_drop_valid",
+      "status": "KILLED"
+    },
+    {
+      "id": "G32_nrzi_stuff_at_5",
+      "status": "KILLED"
+    },
+    {
+      "id": "G33_manch_tx_inv",
+      "status": "KILLED"
+    },
+    {
+      "id": "G34_ts_delta_zero",
+      "status": "KILLED"
+    },
+    {
+      "id": "G35_wait_at_add_zero",
+      "status": "KILLED"
+    },
+    {
+      "id": "G36_wait_at_edge_ret_1",
+      "status": "KILLED"
+    },
+    {
+      "id": "G37_reflex_l0_irq_off",
+      "status": "KILLED"
+    },
+    {
+      "id": "G38_tape_rle_no_write",
+      "status": "KILLED"
+    },
+    {
+      "id": "G39_push_crc_b2_wrong_shift",
+      "status": "KILLED"
+    },
+    {
+      "id": "G40_push_crc_b3_wrong_shift",
+      "status": "KILLED"
+    }
+  ]
+}

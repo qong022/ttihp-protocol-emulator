@@ -1,0 +1,13 @@
+{
+  "seed": 2026,
+  "cycles": 100000,
+  "l0_words": 58,
+  "l1_words": 58,
+  "l0_inst": 34699,
+  "l1_inst": 39421,
+  "uio_bit_toggles": 4475,
+  "l0_crc": "0x0044",
+  "l1_crc": "0x1021",
+  "l0_pc": 19,
+  "l1_pc": 37
+}

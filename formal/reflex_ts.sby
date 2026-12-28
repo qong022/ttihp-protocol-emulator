@@ -1,0 +1,21 @@
+[tasks]
+prove
+cover
+
+[options]
+prove: mode prove
+prove: depth 4
+cover: mode cover
+cover: depth 12
+
+[engines]
+smtbmc yices
+
+[script]
+read -formal formal_reflex_ts.sv
+read -formal reflex_crossbar.v
+prep -top formal_reflex_ts
+
+[files]
+formal_reflex_ts.sv
+../src/reflex_crossbar.v

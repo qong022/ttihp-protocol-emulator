@@ -182,11 +182,15 @@ def test_crc_standard_vectors(mode: int, expected: int):
 
 
 def test_crc5_and_crc16_usb_residuals():
-    for tok in (0x000, 0x001, 0x105, 0x547, 0x7FF):
+    # Exact USB 1.1 spec token vectors pin the 0x1F init seed (not just residual invariance)
+    expected_crc5 = {0x000: 0x02, 0x001: 0x1D, 0x105: 0x1F, 0x547: 0x17, 0x7FF: 0x08}
+    assert crc_init_value(4) == 0x1F
+    for tok, exp_c5 in expected_crc5.items():
         c = crc_init_value(4)
         for i in range(11):
             c = crc_step_bit(c, (tok >> i) & 1, 4)
         crc5 = (~c) & 0x1F
+        assert crc5 == exp_c5
         r = crc_init_value(4)
         for i in range(11):
             r = crc_step_bit(r, (tok >> i) & 1, 4)
