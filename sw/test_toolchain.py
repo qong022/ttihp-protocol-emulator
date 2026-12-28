@@ -1,4 +1,4 @@
-"""Unit tests for the Protocol Engine assembler (`sw/asm.py`) and simulator (`sw/sim.py`)."""
+"""Unit tests for the v2 Protocol Engine assembler (`sw/asm.py`) and simulator (`sw/sim.py`)."""
 
 from __future__ import annotations
 
@@ -26,12 +26,12 @@ from sw.sim import (
 
 
 # ---------------------------------------------------------------------------
-# Assembler & Disassembler tests
+# Assembler & Disassembler tests (all 14 opcodes)
 # ---------------------------------------------------------------------------
 def test_encode_and_disassemble_all_opcodes():
     src = """
     .lane 0
-    start0:
+    start:
         NOP
         NOP [7]
         WAIT 0, in0, edge [3]
@@ -47,16 +47,14 @@ def test_encode_and_disassemble_all_opcodes():
         PUSH crc_hi [1]
         PULL ifempty blk osr
         PULL y
-        JMP start0
-        JMP X--, start0
-        JMP Y--, start0
-        JMP X==0, start0
-        JMP in0, start0
-    .lane 1
-    start1:
-        JMP in1, start1
-        JMP !txe, start1
-        JMP osr, start1
+        JMP start
+        JMP X--, start
+        JMP Y--, start
+        JMP X==0, start
+        JMP in0, start
+        JMP in1, start
+        JMP !txe, start
+        JMP osr, start
         MOV X, Y, inv [5]
         MOV OSR, ISR, rev
         MOV Y, CRC_LO, inc
@@ -71,16 +69,28 @@ def test_encode_and_disassemble_all_opcodes():
         IRQ clr
         IRQ sync
         IRQ wait
+        LCODE reset, 1
+        LCODE nrzi_tx, stuff, diff [6]
+        LCODE nrzi_rx, stuff, in0
+        LCODE manch_tx, ieee, diff [2]
+        LCODE manch_tx, thomas, pin2
+        LCODE manch_rx, ieee, in1
+        LCODE stat
+        TS cap
+        TS wait_cap, 1, in0, edge
+        TS push_lo blk
+        TS push_hi
+        TS delta
+        TS mov_xy
+        TS sub_xy
     """
     prog = assemble(src)
-    assert len(prog.lanes[0].words) == 20
-    assert len(prog.lanes[1].words) == 17
-    for lane_idx in (0, 1):
-        words = prog.lanes[lane_idx].words
-        dis_lines = [disassemble(w) for w in words]
-        re_src = f".lane {lane_idx}\n" + "\n".join(dis_lines)
-        re_prog = assemble(re_src)
-        assert re_prog.lanes[lane_idx].words == words
+    words = prog.lanes[0].words
+    assert len(words) == 51
+    dis_lines = [disassemble(w) for w in words]
+    re_src = ".lane 0\n" + "\n".join(dis_lines)
+    re_prog = assemble(re_src)
+    assert re_prog.lanes[0].words == words
 
 
 def test_assembler_constants_labels_and_metadata():
@@ -91,7 +101,7 @@ def test_assembler_constants_labels_and_metadata():
 
     .lane 0
       .div DIV_I, DIV_F
-      .cfg shift_out=MSB, shift_in=MSB, sync_bypass=1, crc=CRC16_CCITT, irq_en=0
+      .cfg shift_out=MSB, shift_in=MSB, sync_bypass=1, crc=CRC16_USB, irq_en=0
       .in in0=L0_LOOP, in1=EXT2
       .tx 0x12, 0x34, 0xAB
       top: NOP
@@ -108,11 +118,12 @@ def test_assembler_constants_labels_and_metadata():
     assert l0.shift_out_msb is True
     assert l0.shift_in_msb is True
     assert l0.sync_bypass is True
-    assert l0.crc_mode == 1
+    assert l0.crc_mode == 5
     assert l0.irq_en is False
     assert (l0.in0_sel, l0.in1_sel) == (13, 10)
     assert l0.initial_tx == [0x12, 0x34, 0xAB]
-    assert l0.cfg_byte == 0b0001_1110
+    # bit7=crc_mode[2]=1, bit6=irq_en=0, bits[5:4]=01, bit3=1, bit2=1, bit1=1, bit0=0
+    assert l0.cfg_byte == 0b1001_1110
     assert l0.in_sel_byte == 0xAD
 
 
@@ -124,10 +135,12 @@ def test_assembler_constants_labels_and_metadata():
         "SET bad, 1, 1",
         "OUT pin0, 9",
         "LDI X, 256",
-        "JMP 32",
+        "JMP 64",
         "dup:\nNOP\ndup:\nNOP",
         ".div 70000, 0",
         ".lane 2\nNOP",
+        "LCODE bad_op",
+        "TS bad_op",
         "\n".join(["NOP"] * (IMEM_DEPTH + 1)),
     ],
 )
@@ -137,7 +150,7 @@ def test_assembler_rejects_invalid_programs(bad_src: str):
 
 
 # ---------------------------------------------------------------------------
-# Hardware CRC unit golden checks ("123456789")
+# Hardware CRC unit golden checks (all 6 modes)
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize(
     "mode,expected",
@@ -146,26 +159,49 @@ def test_assembler_rejects_invalid_programs(bad_src: str):
         (1, 0x29B1),  # CRC-16-CCITT (poly 0x1021, init 0xFFFF)
         (2, 0x059E),  # CRC-15/CAN (poly 0x4599, init 0x0000)
         (3, 0xA1),    # CRC-8/MAXIM (1-Wire, reflected poly 0x8C)
+        (5, 0x4B37),  # CRC-16/USB raw (~0x4B37 == 0xB4C8 check value)
     ],
 )
 def test_crc_standard_vectors(mode: int, expected: int):
     msg = b"123456789"
-    # Byte-wise
     crc_b = crc_init_value(mode)
     for byte in msg:
         crc_b = crc_step_byte(crc_b, byte, mode)
     assert crc_b == expected
 
-    # Bit-wise matches byte-wise identically
     crc_bit = crc_init_value(mode)
     for byte in msg:
-        if mode == 3:
+        if mode in (3, 4, 5):
             for i in range(8):
                 crc_bit = crc_step_bit(crc_bit, (byte >> i) & 1, mode)
         else:
             for i in range(7, -1, -1):
                 crc_bit = crc_step_bit(crc_bit, (byte >> i) & 1, mode)
     assert crc_bit == expected
+
+
+def test_crc5_and_crc16_usb_residuals():
+    for tok in (0x000, 0x001, 0x105, 0x547, 0x7FF):
+        c = crc_init_value(4)
+        for i in range(11):
+            c = crc_step_bit(c, (tok >> i) & 1, 4)
+        crc5 = (~c) & 0x1F
+        r = crc_init_value(4)
+        for i in range(11):
+            r = crc_step_bit(r, (tok >> i) & 1, 4)
+        for i in range(5):
+            r = crc_step_bit(r, (crc5 >> i) & 1, 4)
+        assert r == 0x06
+
+    raw = crc_init_value(5)
+    for b in b"123456789":
+        raw = crc_step_byte(raw, b, 5)
+    final = (~raw) & 0xFFFF
+    assert final == 0xB4C8
+    r16 = crc_init_value(5)
+    for b in b"123456789" + bytes([final & 0xFF, (final >> 8) & 0xFF]):
+        r16 = crc_step_byte(r16, b, 5)
+    assert r16 == 0xB001
 
 
 def test_crc_instruction_in_simulator():
@@ -188,14 +224,120 @@ def test_crc_instruction_in_simulator():
     )
     sim = ProtocolSim(prog)
     sim.run(10)
-    assert sim.lanes[0].push_tx(0x39) is True  # stream 9th byte once FIFO has space
+    assert sim.lanes[0].push_tx(0x39) is True
     sim.run(200)
     assert list(sim.lanes[0].rx_fifo) == [0xB1, 0x29]
     assert sim.lanes[0].crc == 0x29B1
 
 
 # ---------------------------------------------------------------------------
-# Divider, timing, ALU, FIFO, SYNC, crossbar tests
+# v2 LCODE (NRZI + bit-stuffing + Manchester) and TS (timestamp) unit tests
+# ---------------------------------------------------------------------------
+def test_lcode_nrzi_bit_stuff_loopback():
+    # Payload with >6 consecutive 1s forces multiple hardware bit-stuffs & unstuffs
+    payload = [0xFF, 0x7E, 0xFF, 0x00]
+    tx_str = ", ".join(f"0x{b:02X}" for b in payload)
+    prog = assemble(
+        f"""
+        .lane 0
+          .div 2, 0
+          .cfg shift_out=LSB, sync_bypass=1
+          .tx {tx_str}
+          LCODE reset, 1
+          SET val, 0x3, 0x1
+          SET oe,  0x3, 0x3
+          PULL blk osr
+          IRQ sync
+        tx_bit:
+          LCODE nrzi_tx, stuff, diff
+          PULL ifempty blk osr
+          JMP tx_bit
+
+        .lane 1
+          .div 2, 0
+          .cfg shift_in=LSB, sync_bypass=1
+          .in in0=L0_LOOP
+          LCODE reset, 1
+          IRQ wait
+          NOP                       ; align right after lane 0 drives bit 0
+        rx_bit:
+          LCODE nrzi_rx, stuff, in0
+          PUSH iffull isr
+          JMP rx_bit
+        """
+    )
+    sim = ProtocolSim(prog)
+    sim.run(400)
+    assert list(sim.lanes[1].rx_fifo)[: len(payload)] == payload
+
+
+def test_lcode_manchester_ieee_and_thomas_loopback():
+    for conv in ("ieee", "thomas"):
+        payload = [0x55, 0xA3, 0x0F, 0xF0]
+        tx_str = ", ".join(f"0x{b:02X}" for b in payload)
+        prog = assemble(
+            f"""
+            .lane 0
+              .div 1, 0
+              .cfg shift_out=LSB, sync_bypass=1
+              .tx {tx_str}
+              LCODE reset, 0
+              SET val, 0x3, 0x0
+              SET oe,  0x3, 0x3
+              PULL blk osr
+              IRQ sync
+            tx_bit:
+              LCODE manch_tx, {conv}, diff [2]
+              LCODE manch_tx, {conv}, diff
+              PULL ifempty blk osr
+              JMP tx_bit
+
+            .lane 1
+              .div 1, 0
+              .cfg shift_in=LSB, sync_bypass=1
+              .in in0=L0_LOOP
+              LCODE reset, 0
+              IRQ wait
+              NOP
+            rx_bit:
+              LCODE manch_rx, {conv}, in0
+              PUSH iffull isr
+              JMP rx_bit
+            """
+        )
+        sim = ProtocolSim(prog)
+        sim.run(400)
+        assert list(sim.lanes[1].rx_fifo)[: len(payload)] == payload
+
+
+def test_ts_delta_mov_sub_and_wraparound():
+    prog = assemble(
+        """
+        .lane 0
+          .div 1, 0
+          TS cap          ; t0
+          NOP [7]         ; +8 cycles
+          TS sub_xy       ; X:Y = (t0 + 9) - t0 = 9 (non-destructive)
+          PUSH x
+          TS delta        ; ts_cap = (t0 + 11) - t0 = 11
+          TS mov_xy       ; X:Y = 11
+          TS push_lo
+          TS push_hi
+        done:
+          JMP done
+        """
+    )
+    sim = ProtocolSim(prog)
+    # Seed sys_timer near 16-bit rollover to verify unsigned wraparound!
+    sim.sys_timer = 0xFFFC
+    sim.run(30)
+    assert list(sim.lanes[0].rx_fifo) == [9, 11, 0]
+    assert sim.lanes[0].x == 11
+    assert sim.lanes[0].y == 0
+
+
+# ---------------------------------------------------------------------------
+# Divider, timing, ALU, FIFO, SYNC, crossbar, UART tests
 # ---------------------------------------------------------------------------
 def test_fractional_divider_accuracy():
     for div_int, div_frac, expected_period in [
@@ -227,7 +369,6 @@ def test_inline_delay_and_loop_counter():
         """
     )
     sim = ProtocolSim(prog)
-    # 1 (LDI) + 5 * (4 + 2 + 1) = 36 ticks to reach `done`
     sim.run(36)
     assert sim.lanes[0].pc == 4
     assert sim.lanes[0].x == 0xFF
@@ -265,7 +406,6 @@ def test_fifo_blocking_and_overflow():
     )
     sim = ProtocolSim(prog)
     sim.run(100)
-    # FIFO saturates cleanly at FIFO_DEPTH and blocks PC on PUSH
     assert len(sim.lanes[0].rx_fifo) == FIFO_DEPTH
     assert sim.lanes[0].pc == 1
 
@@ -304,7 +444,7 @@ def test_open_drain_crossbar_and_external_pull_low():
         .xbar od_mask=0x03, uio0=L0_0, uio1=L0_1
         .lane 0
           SET oe, 0x3, 0x3
-          SET val, 0x3, 0x1   ; uio0 released (val=1 -> Hi-Z), uio1 pulled low (val=0)
+          SET val, 0x3, 0x1
         hold:
           JMP hold
         """
@@ -312,20 +452,15 @@ def test_open_drain_crossbar_and_external_pull_low():
     sim = ProtocolSim(prog)
     sim.run(5)
     uio_out, uio_oe = sim.get_uio_outputs()
-    # Open-drain outputs always drive 0 when enabled; oe=0 releases pin
     assert uio_out == 0x00
     assert uio_oe == 0x02
-    assert sim.resolve_uio_bus() & 0x03 == 0x01  # uio0 pulled high, uio1 pulled low
+    assert sim.resolve_uio_bus() & 0x03 == 0x01
 
-    # External slave pulls uio0 low (e.g., I2C ACK)
     sim.ext_uio_drive_mask = 0x01
     sim.ext_uio_in = 0x00
     assert sim.resolve_uio_bus() & 0x03 == 0x00
 
 
-# ---------------------------------------------------------------------------
-# End-to-end protocol smoke test: Full-duplex 115200 baud UART loopback
-# ---------------------------------------------------------------------------
 def test_uart_115200_dual_lane_loopback():
     payload = [0x55, 0xA3, 0x00, 0xFF, 0x42]
     tx_bytes = ", ".join(f"0x{b:02X}" for b in payload)
@@ -335,17 +470,17 @@ def test_uart_115200_dual_lane_loopback():
           .div 65, 27
           .cfg shift_out=LSB, sync_bypass=1
           .tx {tx_bytes}
-          SET oe, 0x1, 0x1
-          SET val, 0x1, 0x1 [7]   ; idle high
+          SET val, 0x1, 0x1
+          SET oe, 0x1, 0x1 [7]
         tx_start:
           PULL blk osr
-          SET val, 0x1, 0x0 [6]   ; start bit (7 ticks)
-          LDI X, 7                ; + 1 tick = 8 ticks exact
+          SET val, 0x1, 0x0 [6]
+          LDI X, 7
         tx_bit:
-          OUT pin0, 1 [6]         ; 7 ticks
-          JMP X--, tx_bit         ; + 1 tick = 8 ticks exact
-          SET val, 0x1, 0x1 [6]   ; stop bit (7 ticks)
-          JMP tx_start            ; + 1 tick = 8 ticks exact
+          OUT pin0, 1 [6]
+          JMP X--, tx_bit
+          SET val, 0x1, 0x1 [6]
+          JMP tx_start
 
         .lane 1
           .div 65, 27
@@ -353,20 +488,19 @@ def test_uart_115200_dual_lane_loopback():
           .in in0=L0_LOOP
           WAIT 1, in0, level
         rx_wait:
-          WAIT 0, in0, edge       ; falling edge of start bit
-          LDI X, 7                ; 1 tick
-          NOP [7]                 ; 8 ticks
-          NOP [2]                 ; + 3 = 12 ticks (1.5 bit times to center of D0)
+          WAIT 0, in0, edge
+          LDI X, 7
+          NOP [7]
+          NOP [2]
         rx_bit:
-          IN in0, 1 [6]           ; 7 ticks
-          JMP X--, rx_bit         ; + 1 tick = 8 ticks exact
+          IN in0, 1 [6]
+          JMP X--, rx_bit
           PUSH isr
-          WAIT 1, in0, level      ; wait for stop bit
+          WAIT 1, in0, level
           JMP rx_wait
         """
     )
     sim = ProtocolSim(prog)
-    # 5 bytes * 10 bits/byte * 8 ticks/bit * 65.11 cycles/tick ~= 26,044 cycles
     sim.run(30_000)
     assert list(sim.lanes[1].rx_fifo) == payload
 

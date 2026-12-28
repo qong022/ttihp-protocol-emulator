@@ -1,14 +1,15 @@
 ; =============================================================================
-; Compact I2C Controller (400 kHz Fast-Mode, Open-Drain, 30 words <= 32)
-;   uio[0] = SCL (L0_0, open-drain)
-;   uio[1] = SDA (L0_1, open-drain)
+; Open-Drain I2C Controller (400 kHz @ 60 MHz, with Hardware Clock Stretching)
+;   uio[0] = SCL (L0_0, open-drain, feedback on in1=UIO0 for clock stretching)
+;   uio[1] = SDA (L0_1, open-drain, feedback on in0=UIO1)
 ;
-; Clocking at 50 MHz:
+; Clocking at 60 MHz:
 ;   5 ticks/bit => 2.0 MHz tick rate
-;   50,000,000 / 2,000,000 = 25.000 => div_int = 25, div_frac = 0 (0.000% err)
+;   60,000,000 / 2,000,000 = 30.000 => div_int = 30, div_frac = 0 (0.000% err)
 ;
 ; Unified open-drain shift loop handles both WRITE and READ (shifting out 0xFF
-; releases SDA Hi-Z so IN samples the target byte!).
+; releases SDA Hi-Z so IN samples the target byte!). Every SCL release waits on
+; `WAIT 1, in1, level` so slow targets can stretch SCL low safely.
 ;
 ; Host pushes 4 bytes to TX FIFO: [addr_w, data_w, addr_r, 0xFF]
 ; Sequence: START -> addr_w -> ACK -> data_w -> ACK -> rSTART -> addr_r -> ACK
@@ -21,7 +22,7 @@
 .xbar od_mask=0x03, uio0=L0_0, uio1=L0_1
 
 .lane 0
-  .div 25, 0
+  .div 30, 0
   .cfg shift_out=MSB, shift_in=MSB, sync_bypass=0, irq_en=1
   .in  in0=UIO1, in1=UIO0
 
@@ -30,7 +31,8 @@
   LDI Y, 3                ; 4 phases: Y=3(addr_w), 2(data_w), 1(addr_r), 0(READ)
 
 start_cond:
-  SET val, 0x1, 0x1 [1]   ; ensure SCL high (SDA already released)
+  SET val, 0x1, 0x1       ; release SCL high
+  WAIT 1, in1, level      ; honor clock stretching before START/rSTART
   SET val, 0x2, 0x0 [1]   ; SDA falling while SCL high (START / rSTART)
   SET val, 0x1, 0x0 [1]   ; SCL low
 
@@ -39,7 +41,8 @@ tx_rx_byte:
   LDI X, 7                ; 8 bits (MSB first)
 bit_loop:
   OUT pin1, 1             ; drive SDA (1 = release Hi-Z in open-drain)
-  SET val, 0x1, 0x1       ; SCL high
+  SET val, 0x1, 0x1       ; release SCL high
+  WAIT 1, in1, level      ; clock stretching wait until SCL rises
   IN  in0, 1              ; sample SDA (echo on W, target byte on R)
   SET val, 0x1, 0x0       ; SCL low
   JMP X--, bit_loop
@@ -47,7 +50,8 @@ bit_loop:
 
   ; 9th clock: ACK (target drives 0) or NACK (master releases 1)
   SET val, 0x2, 0x2       ; release SDA (stays high for rSTART too)
-  SET val, 0x1, 0x1       ; SCL high
+  SET val, 0x1, 0x1       ; release SCL high
+  WAIT 1, in1, level      ; honor target clock stretching on ACK clock
   IN  in0, 1              ; sample ACK (0) / NACK (1)
   SET val, 0x1, 0x0       ; SCL low
   PUSH isr                ; push ACK/NACK byte
@@ -56,7 +60,8 @@ bit_loop:
 
   ; STOP condition: SDA rising while SCL high
   SET val, 0x2, 0x0
-  SET val, 0x1, 0x1 [1]
+  SET val, 0x1, 0x1
+  WAIT 1, in1, level      ; honor clock stretching before STOP
   SET val, 0x2, 0x2 [1]
   IRQ set
 done:

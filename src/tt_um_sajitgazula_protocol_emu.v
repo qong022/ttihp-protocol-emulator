@@ -2,14 +2,21 @@
  * Copyright (c) 2026 Sajit Gazula
  * SPDX-License-Identifier: Apache-2.0
  *
- * Top module: Dual-Lane Deterministic Protocol Engine
+ * Top module: Dual-Lane Deterministic Protocol Engine (Master Peak v2)
  * Target: Tiny Tapeout IHP sg13cmos5l, 8x4 tiles, 60 MHz
+ *
+ * v2 enhancements:
+ *   - IMEM_DEPTH=64 per lane (restored; proven passing GDS/GLS/precheck at 60 MHz)
+ *   - Shared 16-bit free-running cycle timer (16.67 ns resolution) for TS capture
+ *   - 3-bit CRC mode {LANE_CFG[7], LANE_CFG[5:4]} adding CRC-5/USB & CRC-16/USB
+ *   - SPI readback of SYS_TIMER at 0x09 (LO) and 0x0A (HI)
+ *   - IRQ_STATUS[7:6] bumped to 2'b10 (architecture v2)
  */
 
 `default_nettype none
 
 module tt_um_sajitgazula_protocol_emu #(
-    parameter IMEM_DEPTH = 32
+    parameter IMEM_DEPTH = 64
 ) (
     input  wire [7:0] ui_in,    // [0]=SPI_CS_N, [1]=SPI_SCLK, [2]=SPI_MOSI, [7:3]=EXT_IN[4:0]
     output wire [7:0] uo_out,   // [0]=SPI_MISO, [1]=IRQ_N, [2]=L0_IRQ, [3]=L1_IRQ, [7:4]={L1[1:0],L0[1:0]}
@@ -17,9 +24,22 @@ module tt_um_sajitgazula_protocol_emu #(
     output wire [7:0] uio_out,  // Bidirectional output path
     output wire [7:0] uio_oe,   // Bidirectional output enable (active high)
     input  wire       ena,      // Always 1 when powered
-    input  wire       clk,      // 50 MHz system clock
+    input  wire       clk,      // 60 MHz system clock
     input  wire       rst_n     // Active-low reset
 );
+
+    // -----------------------------------------------------------------------
+    // Shared 16-bit Free-Running System Timer (16.67 ns/tick @ 60 MHz)
+    // -----------------------------------------------------------------------
+    reg [15:0] sys_timer;
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            sys_timer <= 16'h0000;
+        end else begin
+            sys_timer <= sys_timer + 16'd1;
+        end
+    end
 
     // -----------------------------------------------------------------------
     // SPI Host Loader
@@ -189,9 +209,10 @@ module tt_um_sajitgazula_protocol_emu #(
         .irq_clr         (l0_irq_clr),
         .shift_out_msb   (l0_cfg[1]),
         .shift_in_msb    (l0_cfg[2]),
-        .crc_mode        (l0_cfg[5:4]),
+        .crc_mode        ({l0_cfg[7], l0_cfg[5:4]}),
         .div_int         (l0_div_int),
         .div_frac        (l0_div_frac),
+        .sys_timer       (sys_timer),
         .imem_wr_en      (l0_imem_wr_en),
         .imem_wr_addr    (l0_imem_addr),
         .imem_wr_data    ({wr_data, l0_imem_lo}),
@@ -229,9 +250,10 @@ module tt_um_sajitgazula_protocol_emu #(
         .irq_clr         (l1_irq_clr),
         .shift_out_msb   (l1_cfg[1]),
         .shift_in_msb    (l1_cfg[2]),
-        .crc_mode        (l1_cfg[5:4]),
+        .crc_mode        ({l1_cfg[7], l1_cfg[5:4]}),
         .div_int         (l1_div_int),
         .div_frac        (l1_div_frac),
+        .sys_timer       (sys_timer),
         .imem_wr_en      (l1_imem_wr_en),
         .imem_wr_addr    (l1_imem_addr),
         .imem_wr_data    ({wr_data, l1_imem_lo}),
@@ -268,13 +290,15 @@ module tt_um_sajitgazula_protocol_emu #(
             7'h00: rd_data = {6'b000000, global_en};
             7'h01: rd_data = {l1_rx_empty, l1_rx_full, l1_tx_empty, l1_tx_full,
                               l0_rx_empty, l0_rx_full, l0_tx_empty, l0_tx_full};
-            7'h02: rd_data = {2'b01, 2'b00, l1_run, l0_run, l1_irq, l0_irq};
+            7'h02: rd_data = {2'b10, 2'b00, l1_run, l0_run, l1_irq, l0_irq}; // v2
             7'h03: rd_data = 8'hA5; // CHIP_ID
             7'h04: rd_data = od_mask;
             7'h05: rd_data = xbar_sel[7:0];
             7'h06: rd_data = xbar_sel[15:8];
             7'h07: rd_data = xbar_sel[23:16];
             7'h08: rd_data = xbar_sel[31:24];
+            7'h09: rd_data = sys_timer[7:0];
+            7'h0A: rd_data = sys_timer[15:8];
 
             7'h10: rd_data = l0_cfg;
             7'h11: rd_data = l0_in_sel;
@@ -322,7 +346,7 @@ module tt_um_sajitgazula_protocol_emu #(
         spi_miso
     };
 
-    // Suppress unused input lint warnings
-    wire _unused = &{ena, l0_cfg[7], l1_cfg[7], 1'b0};
+    // Suppress unused input lint warning
+    wire _unused = &{ena, 1'b0};
 
 endmodule

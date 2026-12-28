@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-IMEM_DEPTH = 32
+IMEM_DEPTH = 64
 
 # ---------------------------------------------------------------------------
 # Opcode constants (match docs/isa.md section 4)
@@ -36,6 +36,8 @@ OP_MOV = 0x8
 OP_LDI = 0x9
 OP_CRC = 0xA
 OP_IRQ = 0xB
+OP_LCODE = 0xC
+OP_TS = 0xD
 
 OPCODE_NAMES = {
     OP_NOP: "NOP",
@@ -50,6 +52,8 @@ OPCODE_NAMES = {
     OP_LDI: "LDI",
     OP_CRC: "CRC",
     OP_IRQ: "IRQ",
+    OP_LCODE: "LCODE",
+    OP_TS: "TS",
 }
 
 # WAIT sources
@@ -164,7 +168,7 @@ MOV_OP = {
     "INC": 4,
 }
 
-# CRC ops and sources
+# CRC ops and sources (3-bit mode: {cfg[7], cfg[5:4]})
 CRC_MODE = {
     "CRC8": 0,
     "CRC8_SMBUS": 0,
@@ -174,6 +178,9 @@ CRC_MODE = {
     "CRC15_CAN": 2,
     "CRC8_MAXIM": 3,
     "CRC8_1WIRE": 3,
+    "CRC5": 4,
+    "CRC5_USB": 4,
+    "CRC16_USB": 5,
 }
 
 CRC_OP = {
@@ -248,13 +255,14 @@ class LaneProgram:
 
     @property
     def cfg_byte(self) -> int:
-        """Pack LANE_CFG register (bit 0 EN left 0 until started)."""
+        """Pack LANE_CFG register (bit 0 EN left 0 until started; bit 7 = CRC_MODE[2])."""
         return (
             ((1 if self.shift_out_msb else 0) << 1)
             | ((1 if self.shift_in_msb else 0) << 2)
             | ((1 if self.sync_bypass else 0) << 3)
             | ((self.crc_mode & 0x3) << 4)
             | ((1 if self.irq_en else 0) << 6)
+            | (((self.crc_mode >> 2) & 0x1) << 7)
         )
 
     @property
@@ -588,6 +596,135 @@ def _assemble_instruction(
         operand = IRQ_OP[args[0].upper()] << 7
         return encode_inst(OP_IRQ, delay, operand)
 
+    if mnemonic == "LCODE":
+        # LCODE reset [, 0|1]
+        # LCODE nrzi_tx [, stuff] [, diff | pin0..pin3]
+        # LCODE nrzi_rx [, stuff] [, in0|in1]
+        # LCODE manch_tx [, ieee|thomas] [, diff | pin0..pin3]
+        # LCODE manch_rx [, ieee|thomas] [, in0|in1]
+        # LCODE stat
+        tokens = [t.upper() for t in re.split(r"[\s,]+", parts[1].strip())] if len(parts) > 1 else []
+        if not tokens:
+            raise AssemblyError(f"Line {lineno}: LCODE expects a sub-op")
+        sub = tokens[0]
+        if sub == "RESET":
+            init_val = 1
+            if len(tokens) > 2:
+                raise AssemblyError(f"Line {lineno}: LCODE reset takes at most 1 polarity arg")
+            if len(tokens) == 2:
+                init_val = _parse_int(tokens[1], consts, lineno)
+                if init_val not in (0, 1):
+                    raise AssemblyError(f"Line {lineno}: LCODE reset polarity must be 0 or 1")
+            return encode_inst(OP_LCODE, delay, init_val)
+        if sub == "STAT":
+            return encode_inst(OP_LCODE, delay, 5 << 6)
+        if sub == "NRZI_TX":
+            stuff = 0
+            diff = 0
+            pin = 0
+            for tok in tokens[1:]:
+                if tok in ("STUFF", "USB"):
+                    stuff = 1
+                elif tok == "DIFF":
+                    diff = 1
+                elif tok in ("PIN0", "PIN1", "PIN2", "PIN3"):
+                    pin = int(tok[3])
+                else:
+                    raise AssemblyError(f"Line {lineno}: unknown LCODE nrzi_tx flag '{tok}'")
+            return encode_inst(OP_LCODE, delay, (1 << 6) | (stuff << 5) | (diff << 4) | pin)
+        if sub == "NRZI_RX":
+            unstuff = 0
+            in_sel = 0
+            for tok in tokens[1:]:
+                if tok in ("STUFF", "UNSTUFF", "USB"):
+                    unstuff = 1
+                elif tok in ("IN0", "PIN0"):
+                    in_sel = 0
+                elif tok in ("IN1", "PIN1"):
+                    in_sel = 1
+                else:
+                    raise AssemblyError(f"Line {lineno}: unknown LCODE nrzi_rx flag '{tok}'")
+            return encode_inst(OP_LCODE, delay, (2 << 6) | (unstuff << 5) | in_sel)
+        if sub == "MANCH_TX":
+            thomas = 0
+            diff = 0
+            pin = 0
+            for tok in tokens[1:]:
+                if tok == "THOMAS":
+                    thomas = 1
+                elif tok == "IEEE":
+                    thomas = 0
+                elif tok == "DIFF":
+                    diff = 1
+                elif tok in ("PIN0", "PIN1", "PIN2", "PIN3"):
+                    pin = int(tok[3])
+                else:
+                    raise AssemblyError(f"Line {lineno}: unknown LCODE manch_tx flag '{tok}'")
+            return encode_inst(OP_LCODE, delay, (3 << 6) | (thomas << 5) | (diff << 4) | pin)
+        if sub == "MANCH_RX":
+            thomas = 0
+            in_sel = 0
+            for tok in tokens[1:]:
+                if tok == "THOMAS":
+                    thomas = 1
+                elif tok == "IEEE":
+                    thomas = 0
+                elif tok in ("IN0", "PIN0"):
+                    in_sel = 0
+                elif tok in ("IN1", "PIN1"):
+                    in_sel = 1
+                else:
+                    raise AssemblyError(f"Line {lineno}: unknown LCODE manch_rx flag '{tok}'")
+            return encode_inst(OP_LCODE, delay, (4 << 6) | (thomas << 5) | in_sel)
+        raise AssemblyError(f"Line {lineno}: unknown LCODE sub-op '{tokens[0]}'")
+
+    if mnemonic == "TS":
+        # TS cap | delta | mov_xy | sub_xy
+        # TS wait_cap, pol, src [, level|edge]
+        # TS push_lo [, blk|noblk]
+        # TS push_hi [, blk|noblk]
+        tokens = [t.upper() for t in re.split(r"[\s,]+", parts[1].strip())] if len(parts) > 1 else []
+        if not tokens:
+            raise AssemblyError(f"Line {lineno}: TS expects a sub-op")
+        sub = tokens[0]
+        if sub == "CAP":
+            return encode_inst(OP_TS, delay, 0 << 6)
+        if sub == "DELTA":
+            return encode_inst(OP_TS, delay, 4 << 6)
+        if sub == "MOV_XY":
+            return encode_inst(OP_TS, delay, 5 << 6)
+        if sub == "SUB_XY":
+            return encode_inst(OP_TS, delay, 6 << 6)
+        if sub in ("PUSH_LO", "PUSH_HI"):
+            blk = 0
+            for tok in tokens[1:]:
+                if tok == "BLK":
+                    blk = 1
+                elif tok == "NOBLK":
+                    blk = 0
+                else:
+                    raise AssemblyError(f"Line {lineno}: unknown TS push flag '{tok}'")
+            mode = 2 if sub == "PUSH_LO" else 3
+            return encode_inst(OP_TS, delay, (mode << 6) | (blk << 5))
+        if sub == "WAIT_CAP":
+            if len(tokens) < 3 or len(tokens) > 4:
+                raise AssemblyError(f"Line {lineno}: TS wait_cap expects (pol, src[, level|edge])")
+            pol = _parse_int(tokens[1], consts, lineno)
+            if pol not in (0, 1):
+                raise AssemblyError(f"Line {lineno}: TS wait_cap polarity must be 0 or 1")
+            if tokens[2] not in WAIT_SRC:
+                raise AssemblyError(f"Line {lineno}: unknown TS wait_cap source '{tokens[2]}'")
+            edge = 0
+            if len(tokens) == 4:
+                if tokens[3] == "EDGE":
+                    edge = 1
+                elif tokens[3] == "LEVEL":
+                    edge = 0
+                else:
+                    raise AssemblyError(f"Line {lineno}: TS wait_cap mode must be 'level' or 'edge'")
+            return encode_inst(OP_TS, delay, (1 << 6) | (edge << 5) | (pol << 4) | (WAIT_SRC[tokens[2]] << 2))
+        raise AssemblyError(f"Line {lineno}: unknown TS sub-op '{tokens[0]}'")
+
     raise AssemblyError(f"Line {lineno}: unknown mnemonic '{mnemonic}'")
 
 
@@ -815,6 +952,54 @@ def disassemble(word: int) -> str:
     if opcode == OP_IRQ:
         action = {0: "set", 1: "clr", 2: "sync", 3: "wait"}[(op >> 7) & 3]
         return f"IRQ {action}{suffix}"
+    if opcode == OP_LCODE:
+        mode = (op >> 6) & 7
+        if mode == 0:
+            return f"LCODE reset, {op & 1}{suffix}"
+        if mode == 1:
+            flags = []
+            if (op >> 5) & 1:
+                flags.append("stuff")
+            flags.append("diff" if ((op >> 4) & 1) else f"pin{op & 3}")
+            return f"LCODE nrzi_tx, {', '.join(flags)}{suffix}"
+        if mode == 2:
+            flags = []
+            if (op >> 5) & 1:
+                flags.append("stuff")
+            flags.append("in1" if (op & 1) else "in0")
+            return f"LCODE nrzi_rx, {', '.join(flags)}{suffix}"
+        if mode == 3:
+            flags = ["thomas" if ((op >> 5) & 1) else "ieee"]
+            flags.append("diff" if ((op >> 4) & 1) else f"pin{op & 3}")
+            return f"LCODE manch_tx, {', '.join(flags)}{suffix}"
+        if mode == 4:
+            flags = ["thomas" if ((op >> 5) & 1) else "ieee", "in1" if (op & 1) else "in0"]
+            return f"LCODE manch_rx, {', '.join(flags)}{suffix}"
+        if mode == 5:
+            return f"LCODE stat{suffix}"
+        return f"NOP{suffix}"
+    if opcode == OP_TS:
+        mode = (op >> 6) & 7
+        if mode == 0:
+            return f"TS cap{suffix}"
+        if mode == 1:
+            edge = "edge" if ((op >> 5) & 1) else "level"
+            pol = (op >> 4) & 1
+            src = {0: "in0", 1: "in1", 2: "sync", 3: "peer"}[(op >> 2) & 3]
+            return f"TS wait_cap, {pol}, {src}, {edge}{suffix}"
+        if mode == 2:
+            blk = " blk" if ((op >> 5) & 1) else ""
+            return f"TS push_lo{blk}{suffix}"
+        if mode == 3:
+            blk = " blk" if ((op >> 5) & 1) else ""
+            return f"TS push_hi{blk}{suffix}"
+        if mode == 4:
+            return f"TS delta{suffix}"
+        if mode == 5:
+            return f"TS mov_xy{suffix}"
+        if mode == 6:
+            return f"TS sub_xy{suffix}"
+        return f"NOP{suffix}"
     return f"NOP{suffix}"
 
 

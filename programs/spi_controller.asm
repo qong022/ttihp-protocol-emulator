@@ -5,8 +5,8 @@
 ;   uio[2] = CS_N (L0_2, active low)
 ;   uio[3] = MISO (input selected as in0=UIO3)
 ;
-; Clocking at 50 MHz:
-;   div_int = 3 => 16.67 MHz tick; 5 ticks/bit => 3.33 MHz SPI SCLK
+; Clocking at 60 MHz:
+;   div_int = 3 => 20 MHz tick; 5 ticks/bit => 4.0 MHz SPI SCLK
 ; =============================================================================
 
 .xbar od_mask=0x00, uio0=L0_0, uio1=L0_1, uio2=L0_2, uio3=HIZ

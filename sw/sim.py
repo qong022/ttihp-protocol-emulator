@@ -22,6 +22,7 @@ from sw.asm import (
     OP_IN,
     OP_IRQ,
     OP_JMP,
+    OP_LCODE,
     OP_LDI,
     OP_MOV,
     OP_NOP,
@@ -29,6 +30,7 @@ from sw.asm import (
     OP_PULL,
     OP_PUSH,
     OP_SET,
+    OP_TS,
     OP_WAIT,
     AssembledProgram,
     LaneProgram,
@@ -48,38 +50,57 @@ def bit_reverse8(value: int) -> int:
 
 def crc_init_value(mode: int) -> int:
     """Return the standard reset seed for each hardware CRC mode."""
-    return 0xFFFF if mode == 1 else 0x0000
+    if mode in (1, 5):
+        return 0xFFFF
+    if mode == 4:
+        return 0x001F
+    return 0x0000
 
 
 def crc_step_bit(crc: int, bit: int, mode: int) -> int:
-    """Update CRC state by 1 bit according to `mode`."""
+    """Update CRC state by 1 bit according to 3-bit `mode`."""
     b = bit & 1
     if mode == 0:
         # CRC-8 (SMBus/ATM): poly 0x07, MSB-first
         fb = ((crc >> 7) & 1) ^ b
-        nxt = ((crc << 1) & 0xFF)
+        nxt = (crc << 1) & 0xFF
         return (nxt ^ 0x07) if fb else nxt
     if mode == 1:
         # CRC-16-CCITT: poly 0x1021, MSB-first
         fb = ((crc >> 15) & 1) ^ b
-        nxt = ((crc << 1) & 0xFFFF)
+        nxt = (crc << 1) & 0xFFFF
         return (nxt ^ 0x1021) if fb else nxt
     if mode == 2:
         # CRC-15/CAN: poly 0x4599, MSB-first, 15-bit result in [14:0]
         fb = ((crc >> 14) & 1) ^ b
-        nxt = ((crc << 1) & 0x7FFF)
+        nxt = (crc << 1) & 0x7FFF
         return (nxt ^ 0x4599) if fb else nxt
-    # mode == 3: CRC-8/MAXIM (1-Wire): poly 0x31 reflected -> 0x8C, LSB-first
-    fb = (crc & 1) ^ b
-    nxt = (crc >> 1) & 0xFF
-    return (nxt ^ 0x8C) if fb else nxt
+    if mode == 3:
+        # CRC-8/MAXIM (1-Wire): poly 0x31 reflected -> 0x8C, LSB-first
+        fb = (crc & 1) ^ b
+        nxt = (crc >> 1) & 0xFF
+        return (nxt ^ 0x8C) if fb else nxt
+    if mode == 4:
+        # CRC-5/USB: poly 0x05 reflected -> 0x14, init 0x1F, LSB-first
+        fb = (crc & 1) ^ b
+        nxt = (crc >> 1) & 0x1F
+        return (nxt ^ 0x14) if fb else nxt
+    if mode == 5:
+        # CRC-16/USB: poly 0x8005 reflected -> 0xA001, init 0xFFFF, LSB-first
+        fb = (crc & 1) ^ b
+        nxt = (crc >> 1) & 0xFFFF
+        return (nxt ^ 0xA001) if fb else nxt
+    # Default mirrors RTL fallback (CRC-8)
+    fb = ((crc >> 7) & 1) ^ b
+    nxt = (crc << 1) & 0xFF
+    return (nxt ^ 0x07) if fb else nxt
 
 
 def crc_step_byte(crc: int, byte_val: int, mode: int) -> int:
     """Single-cycle 8-bit CRC update matching `crc_unit.v`."""
     d = byte_val & 0xFF
     state = crc
-    if mode == 3:
+    if mode in (3, 4, 5):
         # Reflected LSB-first
         for i in range(8):
             state = crc_step_bit(state, (d >> i) & 1, mode)
@@ -122,6 +143,13 @@ class LaneState:
     crc: int = 0
     irq: bool = False
     peer_sync_latch: bool = False
+
+    # v2 line-coding / bit-stuffing & timestamp capture state
+    nrzi_state: int = 1
+    stuff_cnt: int = 0
+    manch_phase: int = 0
+    last_in_bit: int = 1
+    ts_cap: int = 0
 
     # Edge history updated on each lane tick
     prev_in0: int = 0
@@ -170,6 +198,11 @@ class LaneState:
         self.crc = crc_init_value(self.crc_mode)
         self.irq = False
         self.peer_sync_latch = False
+        self.nrzi_state = 1
+        self.stuff_cnt = 0
+        self.manch_phase = 0
+        self.last_in_bit = 1
+        self.ts_cap = 0
         self.prev_in0 = 0
         self.prev_in1 = 0
         self.prev_sync = 0
@@ -201,6 +234,7 @@ class ProtocolSim:
         self.ext_uio_drive_mask: int = 0  # bits driven by external device
         self.uio_pullup: int = 0xFF  # pull-up default level when line Hi-Z
         self.cycle: int = 0
+        self.sys_timer: int = 0
 
         # 2-FF input synchronizer pipelines for uio_in (8 bits) and ext_in (5 bits)
         self._uio_sync1: int = 0
@@ -563,6 +597,116 @@ class ProtocolSim:
                     else:
                         stalled = True
 
+            elif opcode == OP_LCODE:
+                l_mode = (op >> 6) & 7
+                lc_bit = ((lane.osr >> 7) & 1) if lane.shift_out_msb else (lane.osr & 1)
+                lc_in = in1 if (op & 1) else in0
+                if l_mode == 0:  # RESET
+                    pol = op & 1
+                    lane.nrzi_state = pol
+                    lane.last_in_bit = pol
+                    lane.stuff_cnt = 0
+                    lane.manch_phase = 0
+                elif l_mode == 1:  # NRZI_TX
+                    if ((op >> 5) & 1) and lane.stuff_cnt == 6:
+                        lc_out = lane.nrzi_state ^ 1
+                        lane.stuff_cnt = 0
+                    else:
+                        lc_out = lane.nrzi_state if lc_bit else (lane.nrzi_state ^ 1)
+                        lane.osr = ((lane.osr << 1) & 0xFF) if lane.shift_out_msb else (lane.osr >> 1)
+                        lane.osr_cnt = max(0, lane.osr_cnt - 1)
+                        lane.stuff_cnt = min(7, lane.stuff_cnt + 1) if lc_bit else 0
+                    lane.nrzi_state = lc_out
+                    if (op >> 4) & 1:
+                        lane.out_val = (lane.out_val & ~0x3) | ((lc_out ^ 1) << 1) | lc_out
+                    else:
+                        pin = op & 3
+                        lane.out_val = (lane.out_val & ~(1 << pin)) | (lc_out << pin)
+                elif l_mode == 2:  # NRZI_RX
+                    lc_dec = 1 if lc_in == lane.last_in_bit else 0
+                    lane.last_in_bit = lc_in
+                    if ((op >> 5) & 1) and lane.stuff_cnt == 6:
+                        lane.stuff_cnt = 0
+                    else:
+                        if lane.shift_in_msb:
+                            lane.isr = ((lane.isr << 1) | lc_dec) & 0xFF
+                        else:
+                            lane.isr = ((lane.isr >> 1) | (lc_dec << 7)) & 0xFF
+                        lane.isr_cnt = min(8, lane.isr_cnt + 1)
+                        lane.stuff_cnt = min(7, lane.stuff_cnt + 1) if lc_dec else 0
+                elif l_mode == 3:  # MANCH_TX
+                    thomas = (op >> 5) & 1
+                    if lane.manch_phase == 0:
+                        lc_out = lc_bit if thomas else (lc_bit ^ 1)
+                        lane.manch_phase = 1
+                    else:
+                        lc_out = (lc_bit ^ 1) if thomas else lc_bit
+                        lane.osr = ((lane.osr << 1) & 0xFF) if lane.shift_out_msb else (lane.osr >> 1)
+                        lane.osr_cnt = max(0, lane.osr_cnt - 1)
+                        lane.manch_phase = 0
+                    if (op >> 4) & 1:
+                        lane.out_val = (lane.out_val & ~0x3) | ((lc_out ^ 1) << 1) | lc_out
+                    else:
+                        pin = op & 3
+                        lane.out_val = (lane.out_val & ~(1 << pin)) | (lc_out << pin)
+                elif l_mode == 4:  # MANCH_RX
+                    thomas = (op >> 5) & 1
+                    if lane.manch_phase == 0:
+                        lane.last_in_bit = lc_in
+                        lane.manch_phase = 1
+                    else:
+                        lc_dec = lane.last_in_bit if thomas else lc_in
+                        if lane.shift_in_msb:
+                            lane.isr = ((lane.isr << 1) | lc_dec) & 0xFF
+                        else:
+                            lane.isr = ((lane.isr >> 1) | (lc_dec << 7)) & 0xFF
+                        lane.isr_cnt = min(8, lane.isr_cnt + 1)
+                        lane.manch_phase = 0
+                elif l_mode == 5:  # STAT -> X
+                    lane.x = (
+                        (lane.manch_phase << 7)
+                        | (lane.nrzi_state << 6)
+                        | (lane.last_in_bit << 5)
+                        | (lane.stuff_cnt & 0x7)
+                    )
+
+            elif opcode == OP_TS:
+                t_mode = (op >> 6) & 7
+                delta = (self.sys_timer - lane.ts_cap) & 0xFFFF
+                if t_mode == 0:  # CAP
+                    lane.ts_cap = self.sys_timer & 0xFFFF
+                elif t_mode == 1:  # WAIT_CAP
+                    edge = (op >> 5) & 1
+                    pol = (op >> 4) & 1
+                    src = (op >> 2) & 3
+                    cur = (in0, in1, sync_in, peer_irq)[src]
+                    prv = (lane.prev_in0, lane.prev_in1, lane.prev_sync, lane.prev_peer_irq)[src]
+                    cond = (prv != pol and cur == pol) if edge else (cur == pol)
+                    if cond:
+                        lane.ts_cap = self.sys_timer & 0xFFFF
+                    else:
+                        stalled = True
+                elif t_mode == 2:  # PUSH_LO
+                    if len(lane.rx_fifo) >= FIFO_DEPTH:
+                        if (op >> 5) & 1:
+                            stalled = True
+                    else:
+                        lane.rx_fifo.append(lane.ts_cap & 0xFF)
+                elif t_mode == 3:  # PUSH_HI
+                    if len(lane.rx_fifo) >= FIFO_DEPTH:
+                        if (op >> 5) & 1:
+                            stalled = True
+                    else:
+                        lane.rx_fifo.append((lane.ts_cap >> 8) & 0xFF)
+                elif t_mode == 4:  # DELTA
+                    lane.ts_cap = delta
+                elif t_mode == 5:  # MOV_XY
+                    lane.x = lane.ts_cap & 0xFF
+                    lane.y = (lane.ts_cap >> 8) & 0xFF
+                elif t_mode == 6:  # SUB_XY
+                    lane.x = delta & 0xFF
+                    lane.y = (delta >> 8) & 0xFF
+
             if not stalled:
                 lane.pc = next_pc
                 lane.delay_cnt = delay
@@ -599,6 +743,7 @@ class ProtocolSim:
         self._ext_sync1 = self.ext_in & 0x1F
 
         self.cycle += 1
+        self.sys_timer = (self.sys_timer + 1) & 0xFFFF
         if hook is not None:
             hook(self)
 

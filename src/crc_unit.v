@@ -3,11 +3,13 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * Single-cycle combinational programmable CRC engine.
- * Modes (crc_mode):
- *   2'b00: CRC-8 (SMBus/ATM)      poly 0x07,   init 0x0000, MSB-first
- *   2'b01: CRC-16-CCITT           poly 0x1021, init 0xFFFF, MSB-first
- *   2'b10: CRC-15/CAN             poly 0x4599, init 0x0000, MSB-first
- *   2'b11: CRC-8/MAXIM (1-Wire)   poly 0x8C,   init 0x0000, LSB-first reflected
+ * Modes (crc_mode[2:0] = {lane_cfg[7], lane_cfg[5:4]}):
+ *   3'b000: CRC-8 (SMBus/ATM)      poly 0x07,   init 0x0000, MSB-first
+ *   3'b001: CRC-16-CCITT           poly 0x1021, init 0xFFFF, MSB-first
+ *   3'b010: CRC-15/CAN             poly 0x4599, init 0x0000, MSB-first
+ *   3'b011: CRC-8/MAXIM (1-Wire)   poly 0x8C,   init 0x0000, LSB-first reflected
+ *   3'b100: CRC-5/USB              poly 0x14,   init 0x001F, LSB-first reflected
+ *   3'b101: CRC-16/USB             poly 0xA001, init 0xFFFF, LSB-first reflected
  *
  * Ops (crc_op):
  *   2'b00: RESET to mode init value
@@ -20,7 +22,7 @@
 
 module crc_unit (
     input  wire [15:0] crc_state,
-    input  wire [1:0]  crc_mode,
+    input  wire [2:0]  crc_mode,
     input  wire [1:0]  crc_op,
     input  wire        bit_in,
     input  wire [7:0]  byte_in,
@@ -30,29 +32,43 @@ module crc_unit (
     function [15:0] crc_step_bit;
         input [15:0] state;
         input        b;
-        input [1:0]  mode;
+        input [2:0]  mode;
         reg          fb;
         begin
             case (mode)
-                2'b00: begin
+                3'b000: begin
                     fb = state[7] ^ b;
                     crc_step_bit = {8'h00, (fb ? ({state[6:0], 1'b0} ^ 8'h07) : {state[6:0], 1'b0})};
                 end
-                2'b01: begin
+                3'b001: begin
                     fb = state[15] ^ b;
                     crc_step_bit = fb ? ({state[14:0], 1'b0} ^ 16'h1021) : {state[14:0], 1'b0};
                 end
-                2'b10: begin
+                3'b010: begin
                     fb = state[14] ^ b;
                     crc_step_bit = {1'b0, (fb ? ({state[13:0], 1'b0} ^ 15'h4599) : {state[13:0], 1'b0})};
                 end
-                default: begin
+                3'b011: begin
                     fb = state[0] ^ b;
                     crc_step_bit = {8'h00, (fb ? ({1'b0, state[7:1]} ^ 8'h8C) : {1'b0, state[7:1]})};
+                end
+                3'b100: begin
+                    fb = state[0] ^ b;
+                    crc_step_bit = {11'h000, (fb ? ({1'b0, state[4:1]} ^ 5'h14) : {1'b0, state[4:1]})};
+                end
+                3'b101: begin
+                    fb = state[0] ^ b;
+                    crc_step_bit = fb ? ({1'b0, state[15:1]} ^ 16'hA001) : {1'b0, state[15:1]};
+                end
+                default: begin
+                    fb = state[7] ^ b;
+                    crc_step_bit = {8'h00, (fb ? ({state[6:0], 1'b0} ^ 8'h07) : {state[6:0], 1'b0})};
                 end
             endcase
         end
     endfunction
+
+    wire is_reflected = (crc_mode == 3'b011) || (crc_mode == 3'b100) || (crc_mode == 3'b101);
 
     integer i;
     reg [15:0] tmp;
@@ -62,7 +78,12 @@ module crc_unit (
         crc_next = crc_state;
         case (crc_op)
             2'b00: begin
-                crc_next = (crc_mode == 2'b01) ? 16'hFFFF : 16'h0000;
+                case (crc_mode)
+                    3'b001:  crc_next = 16'hFFFF;
+                    3'b100:  crc_next = 16'h001F;
+                    3'b101:  crc_next = 16'hFFFF;
+                    default: crc_next = 16'h0000;
+                endcase
             end
             2'b01: begin
                 crc_next = crc_step_bit(crc_state, bit_in, crc_mode);
@@ -70,7 +91,7 @@ module crc_unit (
             2'b10: begin
                 tmp = crc_state;
                 for (i = 0; i < 8; i = i + 1) begin
-                    if (crc_mode == 2'b11) begin
+                    if (is_reflected) begin
                         tmp = crc_step_bit(tmp, byte_in[i], crc_mode);
                     end else begin
                         tmp = crc_step_bit(tmp, byte_in[7 - i], crc_mode);

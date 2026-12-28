@@ -3,8 +3,8 @@
 ;   uio[0] = CAN_TX (L0_0, open-drain wired-AND dominant=0 / recessive=1)
 ;   in0    = UIO0 (reads bus back for ACK slot detection)
 ;
-; Clocking at 50 MHz:
-;   div_int = 5, div_frac = 0 => 10 MHz tick (exact 100 ns / tick)
+; Clocking at 60 MHz:
+;   div_int = 6, div_frac = 0 => 10 MHz tick (exact 100 ns / tick)
 ;   10 ticks / bit => exact 1.000 Mbit/s CAN bit rate
 ;
 ; Note: Hardware CRC-15/CAN resets to 0x0000 on rst_n / soft_rst.
@@ -15,7 +15,7 @@
 .xbar od_mask=0x01, uio0=L0_0
 
 .lane 0
-  .div 5, 0
+  .div 6, 0
   .cfg shift_out=MSB, shift_in=MSB, sync_bypass=1, crc=CRC15_CAN, irq_en=1
   .in  in0=UIO0, in1=UIO0
 
