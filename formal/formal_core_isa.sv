@@ -25,7 +25,7 @@ module formal_core_isa (
     input  wire        tape_stop_trig,
     input  wire        tape_host_wr_en,
     input  wire        tape_host_rd_req,
-    input  wire [9:0]  tape_host_addr,
+    input  wire [7:0]  tape_host_addr,
     input  wire [15:0] tape_host_din,
     input  wire [7:0]  bus_sync_in,
     input  wire [15:0] tape_dout
@@ -38,11 +38,11 @@ module formal_core_isa (
     wire [8:0] sram_l1_addr;
     wire [15:0] sram_l1_din;
     wire [15:0] tape_host_rd_buf;
-    wire [9:0] tape_ptr_status, tape_last_addr;
+    wire [7:0] tape_ptr_status, tape_last_addr;
     wire tape_full, tape_active, tape_out_oe;
     wire [7:0] tape_out_val;
     wire sram_tape_men, sram_tape_wen, sram_tape_ren;
-    wire [9:0] sram_tape_addr;
+    wire [7:0] sram_tape_addr;
     wire [15:0] sram_tape_din;
 
     sram_subsystem dut (

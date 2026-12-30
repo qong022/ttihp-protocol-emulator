@@ -23,7 +23,7 @@ SRAM_VERILOG_DIR ?= $(PDK_LIBS_REF)/$(PDK_CELL_PREFIX)_sram/verilog
 SRAM_SOURCES = \
 	$(SRAM_VERILOG_DIR)/RM_IHPSG13_1P_core_behavioral_bm_bist.v \
 	$(SRAM_VERILOG_DIR)/RM_IHPSG13_1P_512x16_c2_bm_bist.v \
-	$(SRAM_VERILOG_DIR)/RM_IHPSG13_1P_1024x16_c2_bm_bist.v
+	$(SRAM_VERILOG_DIR)/RM_IHPSG13_1P_256x16_c2_bm_bist.v
 
 ifneq ($(GATES),yes)
 

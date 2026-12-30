@@ -4,7 +4,7 @@
 
 ## 1. Design Thesis: Unifying 7 Proven Silicon Patterns
 
-`tt_um_sajitgazula_protocol_emu` (`v3-peak`) is a **60 MHz dual-lane deterministic protocol synthesis engine with 4 KB of foundry SRAM**, targeting Tiny Tapeout IHP SG13CMOS5L (`8×4` tiles, `1724.16 × 710.64 µm`, core `1718.40 × 703.08 µm` = `1,208,172.7 µm²`, `186` `CoreSite` rows × `3.78 µm`).
+`tt_um_sajitgazula_protocol_emu` (`v3-peak`) is a **60 MHz dual-lane deterministic protocol synthesis engine with 2.5 KB of foundry SRAM**, targeting Tiny Tapeout IHP SG13CMOS5L (`8×4` tiles, `1724.16 × 710.64 µm`, core `1718.40 × 703.08 µm` = `1,208,172.7 µm²`, `186` `CoreSite` rows × `3.78 µm`).
 
 Rather than placing a general-purpose soft CPU inside the tile budget, `v3-peak` unifies 7 commercial silicon patterns in one compact, jitter-free datapath:
 
@@ -24,38 +24,43 @@ To eliminate the `2,048` instruction-memory flip-flops used in `v2-submitted` (`
 
 | Instance | Macro | Size (µm) | Raw Area (µm²) | Location (µm) | Orient | Purpose |
 | --- | --- | --- | --- | --- | --- | --- |
-| `u_sram_l0` | `RM_IHPSG13_1P_512x16_c2_bm_bist` | `236.8 × 191.34` | `45,309.3` | `[273.12, 3.78]` | `FS` | Lane 0 IMEM (`512 × 16`) |
-| `u_sram_l1` | `RM_IHPSG13_1P_512x16_c2_bm_bist` | `236.8 × 191.34` | `45,309.3` | `[273.12, 510.30]` | `N` | Lane 1 IMEM (`512 × 16`) |
-| `u_sram_tape` | `RM_IHPSG13_1P_1024x16_c2_bm_bist` | `236.8 × 336.46` | `79,673.7` | `[1352.16, 185.22]` | `N` | Shared RLE Capture / Replay (`1024 × 16`) |
+| `u_sram_l0` | `RM_IHPSG13_1P_512x16_c2_bm_bist` | `236.8 × 191.34` | `45,309.3` | `[1352.16, 11.34]` | `FS` | Lane 0 IMEM (`512 × 16`) |
+| `u_sram_tape` | `RM_IHPSG13_1P_256x16_c2_bm_bist` | `236.8 × 118.78` | `28,127.1` | `[1352.16, 291.06]` | `N` | Shared RLE Capture / Replay (`256 × 16`, `512 B`) |
+| `u_sram_l1` | `RM_IHPSG13_1P_512x16_c2_bm_bist` | `236.8 × 191.34` | `45,309.3` | `[1352.16, 502.74]` | `N` | Lane 1 IMEM (`512 × 16`) |
 
-- **Total raw SRAM area:** `170,292.4 µm²` (**`14.10%`** of core area `1,208,172.7 µm²`).
-- **With `20 µm` halo on each side:** `232,274.0 µm²` (**`19.23%`** of core area).
-- **Metal stack & pin clearance:** All 3 SRAM LEFs use strictly `Metal1–Metal4`, matching SG13CMOS5L's user routing layers (`TopMetal1` is reserved for chip-level power). All 43 Tiny Tapeout top-edge pins span `x = 29.76..191.04 µm`, so placing `u_sram_l0`/`l1` at `x = 273.12 µm` clears every signal pin by **`>82 µm`**.
-- **Exact `CoreSite` & `Metal4` PDN stripe alignment:**
+- **Total raw SRAM area:** `118,745.7 µm²` (**`9.83%`** of core area `1,208,172.7 µm²`).
+- **With `15/20 µm` macro halo:** `165,805.5 µm²` (**`13.72%`** of core area).
+- **Single right-edge X-column routing architecture:** Stacking all 3 macros at `x = 1352.16 µm` (`3.36 + 30 × 44.96 = 2.88 + 2811 × 0.48` exact `CoreSite` & `Metal4` PDN stripe match) cuts `Metal4` SRAM stripe blockage **in half** compared to the prior 2-column layout (which timed out in DRT at `8,703` violations on `f8575d2`), leaves `1,349.28 µm` (`78.5%` of core width) completely open directly facing all 43 TT `Metal4` pins (`x = 29.76..191.04 µm`), and preserves `88.38 µm` (`l0→tape`) and `92.90 µm` (`tape→l1`) vertical escape channels plus `132.32 µm` on the far right.
+- **LibreLane 3.1.0 routability knobs:** `PL_TARGET_DENSITY_PCT: 42`, `FP_MACRO_HORIZONTAL_HALO: 15`, `FP_MACRO_VERTICAL_HALO: 20`, `GRT_MACRO_EXTENSION: 2`, `GRT_ADJUSTMENT: 0.25`, `GRT_ALLOW_CONGESTION: 0`, `DRT_OPT_ITERS: 32`, `EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER: false`.
+- **Metal stack & pin clearance:** All 3 SRAM LEFs use strictly `Metal1–Metal4`, matching SG13CMOS5L's user routing layers (`TopMetal1` is reserved for chip-level power).
+- **Mux congestion reduction:** `src/lct_unit.v` shares a single 32:1×8 read mux per LUT bank via `host_rd_mode = !lane_en` (50% fewer readback muxes); `src/tt_um_sajitgazula_protocol_emu.v` splits the flat 100-line readback mux into localized 8-bit page sub-muxes feeding a 6:1 page select.
+- **Exact `Metal4` PDN stripe alignment:**
   - `tt_block_8x4_pgvdd.def` `CoreSite` origin is `(2.88, 3.78)` with `0.48 µm` X pitch and `3.78 µm` row height.
   - All 3 macros share identical `VDD!`, `VDDARRAY!`, and `VSS!` `Metal4` vertical column pitch (`11.24 µm`, `VSS!` `5.62 µm` right of `VDD!`).
-  - `FP_PDN_VPITCH = 44.96` (`4 × 11.24`), `FP_PDN_VWIDTH = 2.1`, `FP_PDN_VSPACING = 3.52`, `FP_PDN_VOFFSET = 6.15` places `VPWR` stripes centered on `9.03 + k × 44.96 µm` (inside `[7.62, 10.43]` on `u_sram_l0`/`l1` at `x = 3.36 + 6 × 44.96 = 273.12 = 2.88 + 563 × 0.48` and `u_sram_tape` at `x = 3.36 + 30 × 44.96 = 1352.16 = 2.88 + 2811 × 0.48`).
-  - `Project.ExtendPowerStripes` (`librelane_plugin_sram_pdn.py` + `odb_stripes.py` + `src/pdn_cfg.tcl`, adapted from `TinyTapeout/ttihp-cmos5l-sram-example`, Apache-2.0) extends full-height `Metal4` stripes across all 3 macros' `VDD!`, `VDDARRAY!`, and `VSS!` columns.
+  - `FP_PDN_VPITCH = 44.96` (`4 × 11.24`), `FP_PDN_VWIDTH = 2.1`, `FP_PDN_VSPACING = 3.52`, `FP_PDN_VOFFSET = 6.15`.
+  - `Project.ExtendPowerStripes` (`librelane_plugin_sram_pdn.py` + `odb_stripes.py` + `src/pdn_cfg.tcl`, adapted from `TinyTapeout/ttihp-cmos5l-sram-example`, Apache-2.0) extends full-height `Metal4` stripes across all 3 stacked macros' `VDD!`, `VDDARRAY!`, and `VSS!` columns.
 - **Macro isolation & tie-offs:**
   - All SRAM macro control/address/data inputs are **registered** in `src/sram_subsystem.v` (zero raw pads touch macro pins).
   - `A_DLY = 1'b1` (mandatory — enforced by `$stop` in IHP behavioral model), `A_BM = 16'hFFFF`, all `A_BIST_*` pins tied to `0`.
   - Host IMEM writes while `lane_run == 1` are blocked and latch sticky `CONFIG_ERR[0]` (Lane 0) or `CONFIG_ERR[1]` (Lane 1).
 - **Corner pairing note:** Stdcell fast corner in `ihp-sg13cmos5l` is `nom_fast_1p32V_m40C`, while SRAM fast Liberty file is `*_fast_1p32V_m55C.lib`; `src/config.json` maps it via wildcard `*_fast_*` (`*_slow_*` = `1p08V_125C`, `*_typ_*` = `1p20V_25C`).
-- **Central open corridor:** `842.24 µm × 703.08 µm` between `x = 509.92` and `x = 1352.16 µm` for dual lanes, `LCT`, CRC-32, FIFOs, crossbar, and SPI loader.
 
 ```text
-y=706.86 ┌─────────┬────────────┬──────────────────────────────┬────────────┬──────┐
-         │         │ u_sram_l1  │                              │            │      │
-         │ 43 TT   │ 512x16 (N) │                              │            │      │
-         │ top     ├────────────┤      Stdcell Corridor        ├────────────┤      │
-         │ pins    │            │      (842.24 x 703.08 um)    │ u_sram_tape│      │
-         │ clear   │   315 um   │                              │ 1024x16 (N)│      │
-         │ (270 um)│   gap      │  Dual Lanes · LCT · Reflex   │  (2 KB RLE)│132 um│
-         │         ├────────────┤  CRC-32 · Crossbar · SPI     ├────────────┤      │
-         │         │ u_sram_l0  │                              │            │      │
-         │         │ 512x16 (FS)│                              │            │      │
-y=3.78   └─────────┴────────────┴──────────────────────────────┴────────────┴──────┘
-x=2.88          273.12       509.92                         1352.16      1588.96 1721.28
+y=706.86 ┌────────────────────────────────────────────────────┬────────────┬──────┐
+         │                                                    │ u_sram_l1  │      │
+         │                                                    │ 512x16 (N) │      │
+         │          Open Stdcell & Routing Highway            ├────────────┤      │
+         │           (1349.28 x 703.08 um, 78.5%)             │  92.9 um   │      │
+         │                                                    ├────────────┤132 um│
+         │       Direct access to all 43 TT Metal4 pins       │u_sram_tape │right │
+         │         (x = 29.76..191.04 um, unobstructed)       │ 256x16 (N) │      │
+         │                                                    ├────────────┤      │
+         │       Dual Lanes · LCT · Reflex · CRC-32 · SPI     │  88.4 um   │      │
+         │                                                    ├────────────┤      │
+         │                                                    │ u_sram_l0  │      │
+         │                                                    │ 512x16 (FS)│      │
+y=3.78   └────────────────────────────────────────────────────┴────────────┴──────┘
+x=2.88                                                     1352.16      1588.96 1721.28
 ```
 
 ## 3. 60 MHz Fetch Pipeline & 4-Entry Loop History Buffer

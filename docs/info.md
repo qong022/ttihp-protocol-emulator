@@ -2,7 +2,7 @@
 
 > **Unfabricated ASIC Notice:** This design has **not yet been fabricated**. All verification evidence comes from Lean 4.16.0 proofs, SymbiYosys formal suites (CI), cycle-exact Python simulation, cocotb RTL/gate-level simulations (CI), and pre-tapeout GDS checks (CI) — never measured silicon.
 
-`tt_um_sajitgazula_protocol_emu` (`v3-peak`) is a **60 MHz dual-lane deterministic protocol synthesis engine** with **4 KB of IHP SG13CMOS5L foundry SRAM** inside an `8×4` Tiny Tapeout tile block (`1724.16 × 710.64 µm`).
+`tt_um_sajitgazula_protocol_emu` (`v3-peak`) is a **60 MHz dual-lane deterministic protocol synthesis engine** with **2.5 KB of IHP SG13CMOS5L foundry SRAM** inside an `8×4` Tiny Tapeout tile block (`1724.16 × 710.64 µm`).
 
 It unifies 7 proven commercial silicon patterns in one compact, jitter-free datapath:
 1. **RP2350 PIO** dual independent 16-bit protocol lanes with inline 3-bit delays and 16.8 fractional clock dividers.
@@ -11,7 +11,7 @@ It unifies 7 proven commercial silicon patterns in one compact, jitter-free data
 4. **XMOS xCORE** 16-bit 60 MHz timestamping (`TS`) and scheduled edge/timer waits (`WAIT_AT`).
 5. **NXP FlexIO** decoupled TX/RX shifters, joinable `FJOIN_TX`/`FJOIN_RX` FIFOs (`8+8` or `16`), and registered open-drain pin crossbar with atomic `PIN_OWNER`.
 6. **PSoC Smart I/O** host-loadable 16-state × 2-symbol TX/RX Line-Coding Lookup Table (`LCT`) + bounded digital CDR (8 encodings exhaustively proved in `sw/lct.py`).
-7. **FTDI MPSSE + FX2LP (`fx2la`)** hardened SPI host loader (`CS_n` abort, ≥8-clk `host_ready` holdoff, `CHIP_ID = 0xA6`, magic `"PE3\0"`) + shared `1024×16` RLE Capture/Replay Tape SRAM.
+7. **FTDI MPSSE + FX2LP (`fx2la`)** hardened SPI host loader (`CS_n` abort, ≥8-clk `host_ready` holdoff, `CHIP_ID = 0xA6`, magic `"PE3\0"`) + shared `256×16` RLE Capture/Replay Tape SRAM.
 
 ## Pinout
 

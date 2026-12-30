@@ -1,6 +1,6 @@
 {
-  "//": "v3-peak LibreLane 3.1.0 configuration for Tiny Tapeout IHP sg13cmos5l (8x4 tiles, 60 MHz, 4 KB SRAM)",
-  "PL_TARGET_DENSITY_PCT": 60,
+  "//": "v3-peak LibreLane 3.1.0 configuration for Tiny Tapeout IHP sg13cmos5l (8x4 tiles, 60 MHz, 2.5 KB single-column SRAM)",
+  "PL_TARGET_DENSITY_PCT": 42,
   "CLOCK_PERIOD": 16.67,
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,
   "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
@@ -36,36 +36,36 @@
       },
       "instances": {
         "u_sram_l0": {
-          "location": [273.12, 3.78],
+          "location": [1352.16, 11.34],
           "orientation": "FS"
         },
         "u_sram_l1": {
-          "location": [273.12, 510.30],
+          "location": [1352.16, 502.74],
           "orientation": "N"
         }
       }
     },
-    "RM_IHPSG13_1P_1024x16_c2_bm_bist": {
+    "RM_IHPSG13_1P_256x16_c2_bm_bist": {
       "gds": [
-        "pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x16_c2_bm_bist.gds"
+        "pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_256x16_c2_bm_bist.gds"
       ],
       "lef": [
-        "pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x16_c2_bm_bist.lef"
+        "pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_256x16_c2_bm_bist.lef"
       ],
       "lib": {
         "*_slow_*": [
-          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_slow_1p08V_125C.lib"
+          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_slow_1p08V_125C.lib"
         ],
         "*_typ_*": [
-          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_typ_1p20V_25C.lib"
+          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_typ_1p20V_25C.lib"
         ],
         "*_fast_*": [
-          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x16_c2_bm_bist_fast_1p32V_m55C.lib"
+          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x16_c2_bm_bist_fast_1p32V_m55C.lib"
         ]
       },
       "instances": {
         "u_sram_tape": {
-          "location": [1352.16, 185.22],
+          "location": [1352.16, 291.06],
           "orientation": "N"
         }
       }
@@ -82,10 +82,17 @@
   ],
 
   "PDN_CFG": "dir::pdn_cfg.tcl",
-  "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": true,
+  "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": false,
   "ERROR_ON_PDN_VIOLATIONS": 0,
   "RUN_MAGIC_DRC": 0,
   "ERROR_ON_ILLEGAL_OVERLAPS": 0,
+
+  "FP_MACRO_HORIZONTAL_HALO": 15,
+  "FP_MACRO_VERTICAL_HALO": 20,
+  "GRT_MACRO_EXTENSION": 2,
+  "GRT_ADJUSTMENT": 0.25,
+  "GRT_ALLOW_CONGESTION": 0,
+  "DRT_OPT_ITERS": 32,
 
   "RUN_KLAYOUT_XOR": 0,
   "RUN_KLAYOUT_DRC": 0,
@@ -95,7 +102,6 @@
   "LEFT_MARGIN_MULT": 6,
   "RIGHT_MARGIN_MULT": 6,
   "FP_SIZING": "absolute",
-  "GRT_ALLOW_CONGESTION": 1,
   "FP_IO_HLENGTH": 2,
   "FP_IO_VLENGTH": 2,
 

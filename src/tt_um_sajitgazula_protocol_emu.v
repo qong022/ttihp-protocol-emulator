@@ -8,10 +8,10 @@
  * Clock domain: single 60 MHz `clk` (external SPI & pad inputs synchronized internally)
  * Reset contract: active-low async `rst_n` + 2-FF `rst_sync_n`; `uio_oe` clamped with
  *   both `rst_n` and `rst_sync_n` (`uio_oe == pad_oe & {8{rst_n & rst_sync_n}}`).
- * Foundry SRAM macros (4 KB total, strictly M1-M4):
+ * Foundry SRAM macros (2.5 KB total, strictly M1-M4, single right-edge X column):
  *   - u_sram_l0   : RM_IHPSG13_1P_512x16_c2_bm_bist  (Lane 0 IMEM, 512 x 16)
  *   - u_sram_l1   : RM_IHPSG13_1P_512x16_c2_bm_bist  (Lane 1 IMEM, 512 x 16)
- *   - u_sram_tape : RM_IHPSG13_1P_1024x16_c2_bm_bist (Shared RLE Capture/Replay Tape)
+ *   - u_sram_tape : RM_IHPSG13_1P_256x16_c2_bm_bist  (Shared RLE Capture/Replay Tape)
  *   All SRAM inputs are registered inside `sram_subsystem.v`. `A_DLY = 1'b1`, `A_BM = 16'hFFFF`,
  *   all BIST pins tied to 0.
  * `ena` contract: ignored (power-gating handled by Tiny Tapeout wrapper mux).
@@ -302,11 +302,11 @@ module tt_um_sajitgazula_protocol_emu (
     wire [15:0] sram_l1_din, sram_l1_dout;
 
     wire        sram_tape_men, sram_tape_wen, sram_tape_ren;
-    wire [9:0]  sram_tape_addr;
+    wire [7:0]  sram_tape_addr;
     wire [15:0] sram_tape_din, sram_tape_dout;
 
     wire [15:0] tape_host_rd_buf;
-    wire [9:0]  tape_ptr_status, tape_last_addr;
+    wire [7:0]  tape_ptr_status, tape_last_addr;
     wire        tape_full, tape_active;
     wire [7:0]  tape_out_val;
     wire        tape_out_oe;
@@ -376,7 +376,7 @@ module tt_um_sajitgazula_protocol_emu (
         .tape_stop_trig   (tape_stop_trig),
         .tape_host_wr_en  (tape_wr_hi),
         .tape_host_rd_req (tape_rd_pref),
-        .tape_host_addr   (tape_wr_hi ? tape_ptr : tape_next_ptr),
+        .tape_host_addr   (tape_wr_hi ? tape_ptr[7:0] : tape_next_ptr[7:0]),
         .tape_host_din    ({wr_data, tape_lo_stage}),
         .bus_sync_in      (bus_sync_in),
         .tape_dout        (sram_tape_dout),
@@ -396,7 +396,7 @@ module tt_um_sajitgazula_protocol_emu (
     );
 
     // -----------------------------------------------------------------------
-    // Foundry SRAM Macros (4 KB total, direct top-level instances for exact GDS naming)
+    // Foundry SRAM Macros (2.5 KB total, single right-edge X column for clean M4 routing)
     // -----------------------------------------------------------------------
     RM_IHPSG13_1P_512x16_c2_bm_bist u_sram_l0 (
         .A_CLK       (clk),
@@ -438,7 +438,7 @@ module tt_um_sajitgazula_protocol_emu (
         .A_BIST_BM   (16'h0000)
     );
 
-    RM_IHPSG13_1P_1024x16_c2_bm_bist u_sram_tape (
+    RM_IHPSG13_1P_256x16_c2_bm_bist u_sram_tape (
         .A_CLK       (clk),
         .A_MEN       (sram_tape_men),
         .A_WEN       (sram_tape_wen),
@@ -453,7 +453,7 @@ module tt_um_sajitgazula_protocol_emu (
         .A_BIST_MEN  (1'b0),
         .A_BIST_WEN  (1'b0),
         .A_BIST_REN  (1'b0),
-        .A_BIST_ADDR (10'd0),
+        .A_BIST_ADDR (8'd0),
         .A_BIST_DIN  (16'h0000),
         .A_BIST_BM   (16'h0000)
     );
@@ -634,105 +634,142 @@ module tt_um_sajitgazula_protocol_emu (
     );
 
     // -----------------------------------------------------------------------
-    // Readback Mux
+    // Readback Mux (hierarchical per-bank 8-bit sub-muxes -> 6:1 page select
+    // to localize routing and minimize top-level wire congestion)
     // -----------------------------------------------------------------------
+    reg [7:0] rd_page0, rd_page1, rd_page2, rd_page3, rd_page4, rd_page5;
+
     always @(*) begin
-        case (rd_addr)
-            7'h00: rd_data = {6'b000000, global_en};
-            7'h01: rd_data = {l1_rx_empty, l1_rx_full, l1_tx_empty, l1_tx_full,
+        case (rd_addr[3:0])
+            4'h0: rd_page0 = {6'b000000, global_en};
+            4'h1: rd_page0 = {l1_rx_empty, l1_rx_full, l1_tx_empty, l1_tx_full,
                               l0_rx_empty, l0_rx_full, l0_tx_empty, l0_tx_full};
-            7'h02: rd_data = {2'b11, host_ready, tape_full, l1_run, l0_run, l1_irq, l0_irq}; // v3
-            7'h03: rd_data = 8'hA6; // CHIP_ID v3
-            7'h04: rd_data = od_mask;
-            7'h05: rd_data = xbar_sel[7:0];
-            7'h06: rd_data = xbar_sel[15:8];
-            7'h07: rd_data = xbar_sel[23:16];
-            7'h08: rd_data = xbar_sel[31:24];
-            7'h09: rd_data = sys_timer[7:0];
-            7'h0A: rd_data = sys_timer[15:8];
-            7'h0B: rd_data = 8'h00; // CMD_STROBE write-only
-            7'h0C: rd_data = config_err;
-            7'h0D: rd_data = pin_owner[7:0];
-            7'h0E: rd_data = pin_owner[15:8];
+            4'h2: rd_page0 = {2'b11, host_ready, tape_full, l1_run, l0_run, l1_irq, l0_irq}; // v3
+            4'h3: rd_page0 = 8'hA6; // CHIP_ID v3
+            4'h4: rd_page0 = od_mask;
+            4'h5: rd_page0 = xbar_sel[7:0];
+            4'h6: rd_page0 = xbar_sel[15:8];
+            4'h7: rd_page0 = xbar_sel[23:16];
+            4'h8: rd_page0 = xbar_sel[31:24];
+            4'h9: rd_page0 = sys_timer[7:0];
+            4'hA: rd_page0 = sys_timer[15:8];
+            4'hB: rd_page0 = 8'h00; // CMD_STROBE write-only
+            4'hC: rd_page0 = config_err;
+            4'hD: rd_page0 = pin_owner[7:0];
+            4'hE: rd_page0 = pin_owner[15:8];
+            default: rd_page0 = 8'h00;
+        endcase
+    end
 
-            7'h10: rd_data = l0_cfg;
-            7'h11: rd_data = l0_in_sel;
-            7'h12: rd_data = l0_div_int[7:0];
-            7'h13: rd_data = l0_div_int[15:8];
-            7'h14: rd_data = l0_div_frac;
-            7'h15: rd_data = l0_imem_addr[7:0];
-            7'h19: rd_data = l0_rx_data;
-            7'h1A: rd_data = l0_crc[7:0];
-            7'h1B: rd_data = l0_crc[15:8];
-            7'h1C: rd_data = l0_pc[7:0];
-            7'h1D: rd_data = l0_x;
-            7'h1E: rd_data = l0_y;
-            7'h1F: rd_data = {l0_rx_cnt[3:0], l0_tx_cnt[3:0]};
+    always @(*) begin
+        case (rd_addr[3:0])
+            4'h0: rd_page1 = l0_cfg;
+            4'h1: rd_page1 = l0_in_sel;
+            4'h2: rd_page1 = l0_div_int[7:0];
+            4'h3: rd_page1 = l0_div_int[15:8];
+            4'h4: rd_page1 = l0_div_frac;
+            4'h5: rd_page1 = l0_imem_addr[7:0];
+            4'h9: rd_page1 = l0_rx_data;
+            4'hA: rd_page1 = l0_crc[7:0];
+            4'hB: rd_page1 = l0_crc[15:8];
+            4'hC: rd_page1 = l0_pc[7:0];
+            4'hD: rd_page1 = l0_x;
+            4'hE: rd_page1 = l0_y;
+            4'hF: rd_page1 = {l0_rx_cnt[3:0], l0_tx_cnt[3:0]};
+            default: rd_page1 = 8'h00;
+        endcase
+    end
 
-            7'h20: rd_data = l1_cfg;
-            7'h21: rd_data = l1_in_sel;
-            7'h22: rd_data = l1_div_int[7:0];
-            7'h23: rd_data = l1_div_int[15:8];
-            7'h24: rd_data = l1_div_frac;
-            7'h25: rd_data = l1_imem_addr[7:0];
-            7'h29: rd_data = l1_rx_data;
-            7'h2A: rd_data = l1_crc[7:0];
-            7'h2B: rd_data = l1_crc[15:8];
-            7'h2C: rd_data = l1_pc[7:0];
-            7'h2D: rd_data = l1_x;
-            7'h2E: rd_data = l1_y;
-            7'h2F: rd_data = {l1_rx_cnt[3:0], l1_tx_cnt[3:0]};
+    always @(*) begin
+        case (rd_addr[3:0])
+            4'h0: rd_page2 = l1_cfg;
+            4'h1: rd_page2 = l1_in_sel;
+            4'h2: rd_page2 = l1_div_int[7:0];
+            4'h3: rd_page2 = l1_div_int[15:8];
+            4'h4: rd_page2 = l1_div_frac;
+            4'h5: rd_page2 = l1_imem_addr[7:0];
+            4'h9: rd_page2 = l1_rx_data;
+            4'hA: rd_page2 = l1_crc[7:0];
+            4'hB: rd_page2 = l1_crc[15:8];
+            4'hC: rd_page2 = l1_pc[7:0];
+            4'hD: rd_page2 = l1_x;
+            4'hE: rd_page2 = l1_y;
+            4'hF: rd_page2 = {l1_rx_cnt[3:0], l1_tx_cnt[3:0]};
+            default: rd_page2 = 8'h00;
+        endcase
+    end
 
-            7'h30: rd_data = {7'd0, l0_imem_addr[8]};
-            7'h31: rd_data = {7'd0, l1_imem_addr[8]};
-            7'h32: rd_data = {l0_stalled, l0_wait_at_act, l0_cfg2[3], l0_cfg2[2], l0_cfg2[1], l0_cfg2[0], l0_ir_valid, l0_pc[8]};
-            7'h33: rd_data = {l1_stalled, l1_wait_at_act, l1_cfg2[3], l1_cfg2[2], l1_cfg2[1], l1_cfg2[0], l1_ir_valid, l1_pc[8]};
-            7'h34: rd_data = l0_cfg2;
-            7'h35: rd_data = l1_cfg2;
-            7'h36: rd_data = {2'b00, l0_lct_ptr};
-            7'h37: rd_data = l0_lct_rd;
-            7'h38: rd_data = 8'h50; // 'P'
-            7'h39: rd_data = 8'h45; // 'E'
-            7'h3A: rd_data = 8'h33; // '3'
-            7'h3B: rd_data = 8'h00; // '\0' => magic 0x50453300
-            7'h3C: rd_data = {2'b00, l1_lct_ptr};
-            7'h3D: rd_data = l1_lct_rd;
-            7'h3E: rd_data = {l1_rx_uvf, l1_rx_ovf, l1_tx_uvf, l1_tx_ovf,
+    always @(*) begin
+        case (rd_addr[3:0])
+            4'h0: rd_page3 = {7'd0, l0_imem_addr[8]};
+            4'h1: rd_page3 = {7'd0, l1_imem_addr[8]};
+            4'h2: rd_page3 = {l0_stalled, l0_wait_at_act, l0_cfg2[3], l0_cfg2[2], l0_cfg2[1], l0_cfg2[0], l0_ir_valid, l0_pc[8]};
+            4'h3: rd_page3 = {l1_stalled, l1_wait_at_act, l1_cfg2[3], l1_cfg2[2], l1_cfg2[1], l1_cfg2[0], l1_ir_valid, l1_pc[8]};
+            4'h4: rd_page3 = l0_cfg2;
+            4'h5: rd_page3 = l1_cfg2;
+            4'h6: rd_page3 = {2'b00, l0_lct_ptr};
+            4'h7: rd_page3 = l0_lct_rd;
+            4'h8: rd_page3 = 8'h50; // 'P'
+            4'h9: rd_page3 = 8'h45; // 'E'
+            4'hA: rd_page3 = 8'h33; // '3'
+            4'hB: rd_page3 = 8'h00; // '\0' => magic 0x50453300
+            4'hC: rd_page3 = {2'b00, l1_lct_ptr};
+            4'hD: rd_page3 = l1_lct_rd;
+            4'hE: rd_page3 = {l1_rx_uvf, l1_rx_ovf, l1_tx_uvf, l1_tx_ovf,
                               l0_rx_uvf, l0_rx_ovf, l0_tx_uvf, l0_tx_ovf};
-            7'h3F: rd_data = {host_ready, 3'b000, cs_high_cnt};
+            default: rd_page3 = {host_ready, 3'b000, cs_high_cnt};
+        endcase
+    end
 
-            7'h40: rd_data = l0_crc[7:0];
-            7'h41: rd_data = l0_crc[15:8];
-            7'h42: rd_data = l0_crc[23:16];
-            7'h43: rd_data = l0_crc[31:24];
-            7'h44: rd_data = l1_crc[7:0];
-            7'h45: rd_data = l1_crc[15:8];
-            7'h46: rd_data = l1_crc[23:16];
-            7'h47: rd_data = l1_crc[31:24];
-            7'h48: rd_data = {3'b000, l0_tx_cnt};
-            7'h49: rd_data = {3'b000, l0_rx_cnt};
-            7'h4A: rd_data = {3'b000, l1_tx_cnt};
-            7'h4B: rd_data = {3'b000, l1_rx_cnt};
-            7'h4C: rd_data = reflex_cfg0;
-            7'h4D: rd_data = reflex_cfg1;
-            7'h4E: rd_data = l0_wait_at[7:0];
-            7'h4F: rd_data = l0_wait_at[15:8];
+    always @(*) begin
+        case (rd_addr[3:0])
+            4'h0: rd_page4 = l0_crc[7:0];
+            4'h1: rd_page4 = l0_crc[15:8];
+            4'h2: rd_page4 = l0_crc[23:16];
+            4'h3: rd_page4 = l0_crc[31:24];
+            4'h4: rd_page4 = l1_crc[7:0];
+            4'h5: rd_page4 = l1_crc[15:8];
+            4'h6: rd_page4 = l1_crc[23:16];
+            4'h7: rd_page4 = l1_crc[31:24];
+            4'h8: rd_page4 = {3'b000, l0_tx_cnt};
+            4'h9: rd_page4 = {3'b000, l0_rx_cnt};
+            4'hA: rd_page4 = {3'b000, l1_tx_cnt};
+            4'hB: rd_page4 = {3'b000, l1_rx_cnt};
+            4'hC: rd_page4 = reflex_cfg0;
+            4'hD: rd_page4 = reflex_cfg1;
+            4'hE: rd_page4 = l0_wait_at[7:0];
+            default: rd_page4 = l0_wait_at[15:8];
+        endcase
+    end
 
-            7'h50: rd_data = l1_wait_at[7:0];
-            7'h51: rd_data = l1_wait_at[15:8];
-            7'h52: rd_data = tape_ctrl;
-            7'h53: rd_data = tape_ptr_status[7:0];
-            7'h54: rd_data = {tape_full, tape_active, tape_ctrl[2], 3'b000, tape_ptr_status[9:8]};
-            7'h55: rd_data = tape_host_rd_buf[7:0];
-            7'h56: rd_data = tape_host_rd_buf[15:8];
-            7'h57: rd_data = tape_div;
-            7'h58: rd_data = tape_last_addr[7:0];
-            7'h59: rd_data = {6'd0, tape_last_addr[9:8]};
-            7'h5A: rd_data = l0_ts_cap[7:0];
-            7'h5B: rd_data = l0_ts_cap[15:8];
-            7'h5C: rd_data = l1_ts_cap[7:0];
-            7'h5D: rd_data = l1_ts_cap[15:8];
+    always @(*) begin
+        case (rd_addr[3:0])
+            4'h0: rd_page5 = l1_wait_at[7:0];
+            4'h1: rd_page5 = l1_wait_at[15:8];
+            4'h2: rd_page5 = tape_ctrl;
+            4'h3: rd_page5 = tape_ptr_status;
+            4'h4: rd_page5 = {tape_full, tape_active, tape_ctrl[2], 5'b00000};
+            4'h5: rd_page5 = tape_host_rd_buf[7:0];
+            4'h6: rd_page5 = tape_host_rd_buf[15:8];
+            4'h7: rd_page5 = tape_div;
+            4'h8: rd_page5 = tape_last_addr;
+            4'h9: rd_page5 = 8'h00; // upper bits [9:8] unused for 256x16 Tape SRAM
+            4'hA: rd_page5 = l0_ts_cap[7:0];
+            4'hB: rd_page5 = l0_ts_cap[15:8];
+            4'hC: rd_page5 = l1_ts_cap[7:0];
+            4'hD: rd_page5 = l1_ts_cap[15:8];
+            default: rd_page5 = 8'h00;
+        endcase
+    end
 
+    always @(*) begin
+        case (rd_addr[6:4])
+            3'd0: rd_data = rd_page0;
+            3'd1: rd_data = rd_page1;
+            3'd2: rd_data = rd_page2;
+            3'd3: rd_data = rd_page3;
+            3'd4: rd_data = rd_page4;
+            3'd5: rd_data = rd_page5;
             default: rd_data = 8'h00;
         endcase
     end

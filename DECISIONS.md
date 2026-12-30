@@ -42,3 +42,15 @@ Last updated: `2026-12-28T14:17:00+05:30`
 
 ## D012 — Lean 4 Axiom Transparency
 - `CrcAlgebra.crc32_ieee_residual` uses `native_decide`, introducing `Lean.ofReduceBool` (explicitly disclosed in `docs/verification.md` and `evidence/lean_build.log`). `ResetSafety.od_never_drives_high` uses zero axioms; all 8 `LctBijection` round-trip proofs use pure `decide`.
+
+## D013 — Surgical CI Fix Post-`f8575d2` (Single-Column Right-Edge `2.5 KB` SRAM + Formal Cover Depths)
+- **Evidence from `f8575d2` CI:** `test` (`52261002252`), `docs`, `lean`, and `pages` PASSED. `formal` (`52261002294`) failed in 35 s at `chip_mmio_cover` (`formal_chip_mmio.sv:41` unreached at `depth 12`). `gds` (`52259800469` & `52261002169`) timed out at 6 h in TritonRoute Detailed Routing (`DRT` iter 44, `8,703` violations remaining).
+- **Formal fix:** Increased `chip_mmio.sby` (`bmc: 12`, `cover: 18`), `hostport.sby` (`bmc: 20`, `cover: 55` — covers 8-clk `host_ready` + 2-FF `cs_n` + 16-bit SPI @ 2 clk/bit), `fifos.sby` (`24`), `core.sby` (`cover: 16`). Updated `formal/Makefile` + `formal.yaml` to run all 10 suites with per-suite TSV table in `$GITHUB_STEP_SUMMARY` and run all 22 `formal_mutants.py` mutants once suites pass.
+- **DRT congestion fix:** Collapsed 2 SRAM X-columns into **1 single right-edge X-column** (`x = 1352.16` = `3.36 + 30×44.96` = `2.88 + 2811×0.48` exact `CoreSite` & `Metal4` stripe match) and downsized `u_sram_tape` `1024x16` → `256x16` (`512 B` RLE):
+  - `u_sram_l0` (`512x16`): `[1352.16, 11.34]` `FS` (`top = 202.68`)
+  - `u_sram_tape` (`256x16`): `[1352.16, 291.06]` `N` (`88.38 µm` gap below, `top = 409.84`)
+  - `u_sram_l1` (`512x16`): `[1352.16, 502.74]` `N` (`92.90 µm` gap below, `top = 694.08`, `12.78 µm` top margin)
+  - Raw SRAM area drops `14.10%` → **`9.83%`** (`118,745.7 µm²`), haloed `19.23%` → **`13.72%`** (`165,805.5 µm²`); open left highway grows to **`1,349.28 µm` (`78.5%` of core width)** directly facing all 43 TT `Metal4` pins.
+- **LibreLane 3.1.0 knobs (verified in `librelane@3.1.0`):** `PL_TARGET_DENSITY_PCT: 42`, `FP_MACRO_HORIZONTAL_HALO: 15`, `FP_MACRO_VERTICAL_HALO: 20`, `GRT_MACRO_EXTENSION: 2`, `GRT_ADJUSTMENT: 0.25`, `GRT_ALLOW_CONGESTION: 0` (fail fast), `DRT_OPT_ITERS: 32`, `EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER: false`.
+- **Mux/wire reduction:** Shared single 32:1×8 read mux per LUT bank in `src/lct_unit.v` (`host_rd_mode = !lane_en`), removed 2 dead FFs (`l0_ren_d1`/`l1_ren_d1`) in `src/sram_subsystem.v`, split top-level readback mux into 6 localized 8-bit page sub-muxes.
+- **Hygiene & visibility:** Untracked `lean/.lake/` via `git rm -r --cached`, added `test/rtl_mutation_test.py` (12 real-Verilog mutants vs `cocotb`), and wired compact summaries into `test.yaml`, `formal.yaml`, and `gds.yaml`.

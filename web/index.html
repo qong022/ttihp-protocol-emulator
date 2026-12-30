@@ -80,7 +80,7 @@
     </svg>
     <div>
       <h1>Protocol Synthesis Engine <span class="mono" style="color:var(--cyan)">v3-peak</span></h1>
-      <div class="sub">Tiny Tapeout IHP SG13CMOS5L &middot; 8&times;4 tiles &middot; 60 MHz &middot; 4 KB Foundry SRAM &middot; Signal Lab</div>
+      <div class="sub">Tiny Tapeout IHP SG13CMOS5L &middot; 8&times;4 tiles &middot; 60 MHz &middot; 2.5 KB Foundry SRAM &middot; Signal Lab</div>
     </div>
   </div>
   <div class="tabs">
@@ -111,15 +111,14 @@
       <div class="sub" style="margin-bottom:8px">Die: 1724.16 &times; 710.64 &mu;m &middot; Core: 1718.40 &times; 703.08 &mu;m (1,208,172.7 &mu;m&sup2;)</div>
       <svg id="floorplan" viewBox="0 0 1724.16 710.64" width="100%" style="background:#05060A;border:1px solid #1E293B;border-radius:10px">
         <rect x="2.88" y="3.78" width="1718.40" height="703.08" fill="#0B0F1A" stroke="#475569" stroke-width="4"/>
-        <text x="931" y="340" fill="#475569" font-size="34" text-anchor="middle" font-family="ui-monospace,monospace">STDCELL CORRIDOR (842.24 &mu;m wide)</text>
-        <text x="931" y="388" fill="#334155" font-size="22" text-anchor="middle" font-family="ui-monospace,monospace">Dual Lanes + LCT + Reflex + CRC-32 + Crossbar + SPI</text>
-        <text x="138" y="355" fill="#334155" font-size="20" text-anchor="middle" font-family="ui-monospace,monospace" transform="rotate(-90 138 355)">43 TT PINS CLEAR (270 &mu;m)</text>
-        <rect class="sram-bank" x="273.12" y="515.52" width="236.8" height="191.34" fill="rgba(139,92,246,0.45)" stroke="#A78BFA" stroke-width="4" onclick="showBank('l0')"/>
-        <text x="391.5" y="618" fill="#F5F3FF" font-size="24" text-anchor="middle" font-family="ui-monospace,monospace" pointer-events="none">u_sram_l0 (FS)</text>
-        <rect class="sram-bank" x="273.12" y="9.00" width="236.8" height="191.34" fill="rgba(139,92,246,0.45)" stroke="#A78BFA" stroke-width="4" onclick="showBank('l1')"/>
-        <text x="391.5" y="112" fill="#F5F3FF" font-size="24" text-anchor="middle" font-family="ui-monospace,monospace" pointer-events="none">u_sram_l1 (N)</text>
-        <rect class="sram-bank" x="1352.16" y="188.96" width="236.8" height="336.46" fill="rgba(6,182,212,0.42)" stroke="#22D3EE" stroke-width="4" onclick="showBank('tape')"/>
-        <text x="1470.5" y="365" fill="#ECFEFF" font-size="22" text-anchor="middle" font-family="ui-monospace,monospace" pointer-events="none">u_sram_tape (N)</text>
+        <text x="676" y="340" fill="#475569" font-size="34" text-anchor="middle" font-family="ui-monospace,monospace">OPEN STDCELL HIGHWAY (1349.28 &mu;m wide)</text>
+        <text x="676" y="388" fill="#334155" font-size="22" text-anchor="middle" font-family="ui-monospace,monospace">43 TT Pins Direct Access &middot; Dual Lanes &middot; LCT &middot; Reflex &middot; CRC-32</text>
+        <rect class="sram-bank" x="1352.16" y="507.96" width="236.8" height="191.34" fill="rgba(139,92,246,0.45)" stroke="#A78BFA" stroke-width="4" onclick="showBank('l0')"/>
+        <text x="1470.5" y="610" fill="#F5F3FF" font-size="24" text-anchor="middle" font-family="ui-monospace,monospace" pointer-events="none">u_sram_l0 (FS)</text>
+        <rect class="sram-bank" x="1352.16" y="300.80" width="236.8" height="118.78" fill="rgba(6,182,212,0.42)" stroke="#22D3EE" stroke-width="4" onclick="showBank('tape')"/>
+        <text x="1470.5" y="368" fill="#ECFEFF" font-size="22" text-anchor="middle" font-family="ui-monospace,monospace" pointer-events="none">u_sram_tape (N)</text>
+        <rect class="sram-bank" x="1352.16" y="16.56" width="236.8" height="191.34" fill="rgba(139,92,246,0.45)" stroke="#A78BFA" stroke-width="4" onclick="showBank('l1')"/>
+        <text x="1470.5" y="120" fill="#F5F3FF" font-size="24" text-anchor="middle" font-family="ui-monospace,monospace" pointer-events="none">u_sram_l1 (N)</text>
       </svg>
       <div id="bankInfo" class="mono sub" style="margin-top:8px">Click any SRAM bank above to inspect exact macro coordinates, size, and PG pins.</div>
     </div>
@@ -206,9 +205,9 @@ function selectTrace(key, btn) {
 }
 
 const BANKS = {
-  l0:   "u_sram_l0 | RM_IHPSG13_1P_512x16_c2_bm_bist | (273.12, 3.78) um, orient FS | 236.8 x 191.34 um | M1-M4 | PG: VDD!+VDDARRAY!->VPWR, VSS!->VGND | Lane 0 IMEM (512x16)",
-  l1:   "u_sram_l1 | RM_IHPSG13_1P_512x16_c2_bm_bist | (273.12, 510.30) um, orient N | 236.8 x 191.34 um | M1-M4 | PG: VDD!+VDDARRAY!->VPWR, VSS!->VGND | Lane 1 IMEM (512x16)",
-  tape: "u_sram_tape | RM_IHPSG13_1P_1024x16_c2_bm_bist | (1352.16, 185.22) um, orient N | 236.8 x 336.46 um | M1-M4 | PG: VDD!+VDDARRAY!->VPWR, VSS!->VGND | Shared RLE Capture/Replay (2 KB)"
+  l0:   "u_sram_l0 | RM_IHPSG13_1P_512x16_c2_bm_bist | (1352.16, 11.34) um, orient FS | 236.8 x 191.34 um | M1-M4 | PG: VDD!+VDDARRAY!->VPWR, VSS!->VGND | Lane 0 IMEM (512x16)",
+  l1:   "u_sram_l1 | RM_IHPSG13_1P_512x16_c2_bm_bist | (1352.16, 502.74) um, orient N | 236.8 x 191.34 um | M1-M4 | PG: VDD!+VDDARRAY!->VPWR, VSS!->VGND | Lane 1 IMEM (512x16)",
+  tape: "u_sram_tape | RM_IHPSG13_1P_256x16_c2_bm_bist | (1352.16, 291.06) um, orient N | 236.8 x 118.78 um | M1-M4 | PG: VDD!+VDDARRAY!->VPWR, VSS!->VGND | Shared RLE Capture/Replay (512 B)"
 };
 function showBank(k) { document.getElementById("bankInfo").textContent = BANKS[k]; }
 

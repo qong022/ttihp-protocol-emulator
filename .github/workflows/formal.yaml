@@ -12,7 +12,6 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y curl xz-utils make verilator iverilog yosys yices2 z3 python3-pip || true
-          # Install prebuilt OSS CAD Suite release for sby + latest SMT solvers
           TAG=$(curl -fsSL https://api.github.com/repos/YosysHQ/oss-cad-suite-build/releases/latest | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'])")
           DSTR=$(echo "$TAG" | tr -d '-')
           curl -fsSL "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${TAG}/oss-cad-suite-linux-x64-${DSTR}.tgz" -o /tmp/oss-cad-suite.tgz
@@ -33,13 +32,15 @@ jobs:
             src/crc_unit.v src/fifo.v src/lct_unit.v \
             src/reflex_crossbar.v src/sram_subsystem.v
 
-      - name: Run all 10 SymbiYosys formal suites (prove + cover)
+      - name: Run all 10 SymbiYosys formal suites (prove/bmc + cover)
+        id: sby_suites
         shell: bash
         run: |
           cd formal
           make all 2>&1 | tee ../evidence/formal_sby.log
 
-      - name: Run formal/CDC mutation suite (>=20 mutants)
+      - name: Run formal/CDC mutation suite (22 mutants)
+        if: steps.sby_suites.outcome == 'success'
         shell: bash
         run: |
           python3 formal/formal_mutants.py --out evidence/formal_mutants.json 2>&1 | tee -a evidence/formal_sby.log
@@ -48,10 +49,29 @@ jobs:
         if: always()
         shell: bash
         run: |
-          echo "### SymbiYosys Formal & Mutation Results" >> $GITHUB_STEP_SUMMARY
-          if [ -f evidence/formal_mutants.json ]; then
-            cat evidence/formal_mutants.json >> $GITHUB_STEP_SUMMARY
-          fi
+          {
+            echo "### SymbiYosys Formal Suites (10 total)"
+            echo ""
+            echo "| Suite | Status |"
+            echo "| --- | --- |"
+            if [ -f formal/suite_results.tsv ]; then
+              while IFS=$'\t' read -r name status; do
+                echo "| \`$name\` | **$status** |"
+              done < formal/suite_results.tsv
+            else
+              echo "| *(suite_results.tsv missing)* | **NOT RUN** |"
+            fi
+            echo ""
+            echo "### Formal / CDC Mutation Results (22 RTL+CDC mutants)"
+            if [ -f evidence/formal_mutants.json ]; then
+              python3 -c "import json; d=json.load(open('evidence/formal_mutants.json')); print(f\"- **Killed:** \`{d.get('killed')}/{d.get('total')}\` ({d.get('kill_rate_pct', 'n/a')}%) — status: **{d.get('status')}**\")"
+              echo '```json'
+              cat evidence/formal_mutants.json
+              echo '```'
+            else
+              echo "- **SKIPPED / NOT RUN** (awaiting all 10 SBY suites passing)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload formal evidence
         if: always()
@@ -61,3 +81,4 @@ jobs:
           path: |
             evidence/formal_sby.log
             evidence/formal_mutants.json
+            formal/suite_results.tsv

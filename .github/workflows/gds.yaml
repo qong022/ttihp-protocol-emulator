@@ -14,6 +14,7 @@ jobs:
           submodules: recursive
 
       - name: Build GDS
+        id: build_gds
         uses: TinyTapeout/tt-gds-action@ttihp27a
         with:
           pdk: ihp-sg13cmos5l
@@ -24,6 +25,65 @@ jobs:
         shell: bash
         run: |
           python3 sw/extract_signoff.py --run-dir runs/wokwi --out-dir evidence --clock-period-ns 16.67 || true
+
+      - name: Publish compact routing/STA/DRT diagnostic summary
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os, re
+          from pathlib import Path
+
+          print("### GDS Build Diagnostic Summary")
+          print(f"- **Build GDS outcome:** `${{ steps.build_gds.outcome }}`")
+          run_dir = Path("runs/wokwi")
+          if not run_dir.exists():
+              print("- `runs/wokwi` does not exist.")
+          else:
+              steps = sorted(p.name for p in run_dir.iterdir() if p.is_dir())
+              print(f"- **Completed/started step dirs ({len(steps)}):** last = `{steps[-1] if steps else 'none'}`")
+              metrics = {}
+              mfiles = sorted(run_dir.rglob("metrics.json"))
+              if mfiles:
+                  metrics = json.loads(mfiles[-1].read_text(encoding="utf-8", errors="replace"))
+                  keys = [
+                      "design__instance__count__stdcell",
+                      "design__instance__count__macros",
+                      "design__instance__utilization",
+                      "design__die__area",
+                      "design__core__area",
+                      "route__wirelength",
+                      "route__vias",
+                      "route__drc_errors",
+                      "timing__setup__ws__corner:nom_slow_1p08V_125C",
+                      "timing__setup__tns__corner:nom_slow_1p08V_125C",
+                      "timing__hold__ws__corner:nom_fast_1p32V_m40C",
+                      "timing__setup__ws__corner:nom_typ_1p20V_25C",
+                  ]
+                  print("\n| Metric | Value |")
+                  print("| --- | --- |")
+                  for k in keys:
+                      if k in metrics:
+                          print(f"| `{k}` | `{metrics[k]}` |")
+              # Extract latest GRT/DRT congestion or violation lines
+              for pat, label in [
+                  ("*openroad-globalrouting/*.log", "GRT"),
+                  ("*openroad-detailedrouting/*.log", "DRT"),
+              ]:
+                  logs = sorted(run_dir.glob(pat))
+                  if logs:
+                      txt = logs[-1].read_text(encoding="utf-8", errors="replace")
+                      hits = [l.strip() for l in txt.splitlines() if any(w in l for w in ("violation", "overflow", "ERROR", "Error", "GRT-", "DRT-", "Congestion"))]
+                      print(f"\n**{label} log (`{logs[-1].name}`) last 12 key lines:**")
+                      print("```")
+                      for h in hits[-12:]:
+                          print(h)
+                      print("```")
+          PY
+          mkdir -p evidence/compact_logs
+          if [ -d runs/wokwi ]; then
+            find runs/wokwi -maxdepth 3 \( -name 'metrics.json' -o -name '*.log' -o -name '*.rpt' \) -size -2M -exec cp --parents {} evidence/compact_logs/ \; 2>/dev/null || true
+          fi
 
       - name: Run drawn-GDS probe audit & negative controls
         if: always()
@@ -37,7 +97,7 @@ jobs:
             python3 sw/audit_gds.py --self-test --out evidence/gds_probe_audit.json || true
           fi
 
-      - name: Upload v3 signoff evidence JSONs
+      - name: Upload v3 signoff evidence & compact routing logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
@@ -47,6 +107,7 @@ jobs:
             evidence/v3-metrics.json
             evidence/v3-layout.sha256
             evidence/gds_probe_audit.json
+            evidence/compact_logs/**
 
   precheck:
     needs: gds

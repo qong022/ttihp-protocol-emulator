@@ -38,12 +38,12 @@ module RM_IHPSG13_1P_512x16_c2_bm_bist (
     end
 endmodule
 
-module RM_IHPSG13_1P_1024x16_c2_bm_bist (
+module RM_IHPSG13_1P_256x16_c2_bm_bist (
     input  wire        A_CLK,
     input  wire        A_MEN,
     input  wire        A_WEN,
     input  wire        A_REN,
-    input  wire [9:0]  A_ADDR,
+    input  wire [7:0]  A_ADDR,
     input  wire [15:0] A_DIN,
     input  wire        A_DLY,
     output reg  [15:0] A_DOUT,
@@ -53,7 +53,7 @@ module RM_IHPSG13_1P_1024x16_c2_bm_bist (
     input  wire        A_BIST_MEN,
     input  wire        A_BIST_WEN,
     input  wire        A_BIST_REN,
-    input  wire [9:0]  A_BIST_ADDR,
+    input  wire [7:0]  A_BIST_ADDR,
     input  wire [15:0] A_BIST_DIN,
     input  wire [15:0] A_BIST_BM
 );

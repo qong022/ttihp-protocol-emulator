@@ -14,7 +14,7 @@ module formal_lct_line (
 );
     wire [7:0] rd_data, tx_entry, rx_entry;
     lct_unit dut (
-        .clk(clk), .rst_n(rst_n), .wr_en(wr_en), .ptr(ptr),
+        .clk(clk), .rst_n(rst_n), .host_rd_mode(1'b0), .wr_en(wr_en), .ptr(ptr),
         .wr_data(wr_data), .rd_data(rd_data),
         .tx_state(tx_state), .tx_sym(tx_sym), .tx_entry(tx_entry),
         .rx_state(rx_state), .rx_sym(rx_sym), .rx_entry(rx_entry)

@@ -1,5 +1,0 @@
-{"log":
- [{"message":
-   ".> LEAN_PATH=.\\.\\.lake\\build\\lib PATH c:\\Users\\movya\\.elan\\toolchains\\leanprover--lean4---v4.16.0\\bin\\lean.exe .\\.\\.\\.\\ProtocolProofs\\DeadlineCert.lean -R .\\.\\.\\. -o .\\.\\.lake\\build\\lib\\ProtocolProofs\\DeadlineCert.olean -i .\\.\\.lake\\build\\lib\\ProtocolProofs\\DeadlineCert.ilean -c .\\.\\.lake\\build\\ir\\ProtocolProofs\\DeadlineCert.c --json",
-   "level": "trace"}],
- "depHash": "392385169857534265"}

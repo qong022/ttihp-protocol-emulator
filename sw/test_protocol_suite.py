@@ -5,7 +5,7 @@ zero stubs, zero assemble-only placeholders). Also tests:
   - 10BASE-T Ethernet IEEE 802.3 CRC-32 valid residual (0xDEBB20E3) vs 1-bit corrupt FCS
   - USB 1.1 LS LCT NRZI loopback & CRC-16/USB residual (0xB001)
   - CAN 1 Mbit/s 0-cycle Reflex instant ACK-on-good-CRC
-  - fx2la autonomous 16.67 ns RLE capture into 1024x16 Tape SRAM
+  - fx2la autonomous 16.67 ns RLE capture into 256x16 Tape SRAM
   - All 4 pre-committed public-random blind protocols
 """
 

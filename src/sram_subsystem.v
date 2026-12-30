@@ -14,7 +14,7 @@
  *       * For L0/L1 IMEM (512 x 16): host write while `lane_run == 1` is BLOCKED and
  *         asserts `imem_err` (feeds sticky CONFIG_ERR[0]/[1]). Read and write are never
  *         asserted simultaneously on a bank.
- *       * For shared Tape SRAM (1024 x 16):
+ *       * For shared Tape SRAM (256 x 16):
  *           mode 2'b00 = HOST_RW (host reads/writes 16-bit words via TAPE_PTR)
  *           mode 2'b01 = CAPTURE_RLE (records {bus_sync_in[7:0], run_len[7:0]} on change
  *                        or max run 255, optional wrap or stop-on-full)
@@ -72,34 +72,31 @@ module sram_subsystem (
     input  wire        tape_stop_trig,  // reflex stop trigger
     input  wire        tape_host_wr_en,
     input  wire        tape_host_rd_req,
-    input  wire [9:0]  tape_host_addr,
+    input  wire [7:0]  tape_host_addr,
     input  wire [15:0] tape_host_din,
     input  wire [7:0]  bus_sync_in,
     input  wire [15:0] tape_dout,       // from u_sram_tape A_DOUT
 
     output reg  [15:0] tape_host_rd_buf,
-    output reg  [9:0]  tape_ptr_status,
-    output reg  [9:0]  tape_last_addr,
+    output reg  [7:0]  tape_ptr_status,
+    output reg  [7:0]  tape_last_addr,
     output reg         tape_full,
     output reg         tape_active,
     output reg         tape_err,
     output reg  [7:0]  tape_out_val,
     output reg         tape_out_oe,
 
-    // Registered outputs to u_sram_tape (RM_IHPSG13_1P_1024x16_c2_bm_bist)
+    // Registered outputs to u_sram_tape (RM_IHPSG13_1P_256x16_c2_bm_bist)
     output reg         sram_tape_men,
     output reg         sram_tape_wen,
     output reg         sram_tape_ren,
-    output reg  [9:0]  sram_tape_addr,
+    output reg  [7:0]  sram_tape_addr,
     output reg  [15:0] sram_tape_din
 );
 
     // -----------------------------------------------------------------------
     // L0 / L1 IMEM registered arbitration (host wr blocked while running)
     // -----------------------------------------------------------------------
-    reg l0_ren_d1;
-    reg l1_ren_d1;
-
     always @(posedge clk or negedge rst_n) begin
         if (!rst_n) begin
             sram_l0_men   <= 1'b0;
@@ -107,7 +104,6 @@ module sram_subsystem (
             sram_l0_ren   <= 1'b0;
             sram_l0_addr  <= 9'd0;
             sram_l0_din   <= 16'h0000;
-            l0_ren_d1     <= 1'b0;
             l0_dout_valid <= 1'b0;
             l0_imem_err   <= 1'b0;
 
@@ -116,16 +112,13 @@ module sram_subsystem (
             sram_l1_ren   <= 1'b0;
             sram_l1_addr  <= 9'd0;
             sram_l1_din   <= 16'h0000;
-            l1_ren_d1     <= 1'b0;
             l1_dout_valid <= 1'b0;
             l1_imem_err   <= 1'b0;
         end else begin
             // Track SRAM 1-edge read latency after registered request:
             // Cycle T: sram_*_ren=1 latched by SRAM at edge T->T+1
             // Cycle T+1: A_DOUT valid & *_dout_valid=1
-            l0_ren_d1     <= sram_l0_ren;
             l0_dout_valid <= sram_l0_ren;
-            l1_ren_d1     <= sram_l1_ren;
             l1_dout_valid <= sram_l1_ren;
 
             // Default idle
@@ -177,7 +170,7 @@ module sram_subsystem (
     end
 
     // -----------------------------------------------------------------------
-    // Shared 1024 x 16 Tape SRAM Subsystem (HOST_RW / CAPTURE_RLE / REPLAY)
+    // Shared 256 x 16 Tape SRAM Subsystem (HOST_RW / CAPTURE_RLE / REPLAY)
     // -----------------------------------------------------------------------
     reg [7:0] div_cnt;
     reg [7:0] cap_prev_bus;
@@ -186,8 +179,8 @@ module sram_subsystem (
     reg [1:0] host_rd_pipe;
     reg [1:0] rep_state;     // 0=REQ, 1=WAIT, 2=HOLD
     reg [7:0] rep_dur_cnt;
-    reg [9:0] rep_ptr;
-    reg [9:0] cap_ptr;
+    reg [7:0] rep_ptr;
+    reg [7:0] cap_ptr;
 
     wire div_tick = (div_cnt == 8'd0);
 
@@ -196,11 +189,11 @@ module sram_subsystem (
             sram_tape_men    <= 1'b0;
             sram_tape_wen    <= 1'b0;
             sram_tape_ren    <= 1'b0;
-            sram_tape_addr   <= 10'd0;
+            sram_tape_addr   <= 8'd0;
             sram_tape_din    <= 16'h0000;
             tape_host_rd_buf <= 16'h0000;
-            tape_ptr_status  <= 10'd0;
-            tape_last_addr   <= 10'd0;
+            tape_ptr_status  <= 8'd0;
+            tape_last_addr   <= 8'd0;
             tape_full        <= 1'b0;
             tape_active      <= 1'b0;
             tape_err         <= 1'b0;
@@ -213,8 +206,8 @@ module sram_subsystem (
             host_rd_pipe     <= 2'b00;
             rep_state        <= 2'd0;
             rep_dur_cnt      <= 8'd0;
-            rep_ptr          <= 10'd0;
-            cap_ptr          <= 10'd0;
+            rep_ptr          <= 8'd0;
+            cap_ptr          <= 8'd0;
         end else begin
             sram_tape_men <= 1'b0;
             sram_tape_wen <= 1'b0;
@@ -227,8 +220,8 @@ module sram_subsystem (
             end
 
             if (tape_clr) begin
-                tape_ptr_status <= 10'd0;
-                tape_last_addr  <= 10'd0;
+                tape_ptr_status <= 8'd0;
+                tape_last_addr  <= 8'd0;
                 tape_full       <= 1'b0;
                 tape_active     <= 1'b0;
                 tape_out_val    <= 8'h00;
@@ -238,8 +231,8 @@ module sram_subsystem (
                 cap_have_prev   <= 1'b0;
                 rep_state       <= 2'd0;
                 rep_dur_cnt     <= 8'd0;
-                rep_ptr         <= 10'd0;
-                cap_ptr         <= 10'd0;
+                rep_ptr         <= 8'd0;
+                cap_ptr         <= 8'd0;
             end else begin
                 // Divider update
                 if (div_cnt == 8'd0) begin
@@ -291,8 +284,8 @@ module sram_subsystem (
                                 sram_tape_addr <= cap_ptr;
                                 sram_tape_din  <= {cap_prev_bus, cap_run_len};
                                 tape_last_addr <= cap_ptr;
-                                cap_ptr        <= cap_ptr + 10'd1;
-                                if (cap_ptr == 10'd1023 && !tape_wrap) tape_full <= 1'b1;
+                                cap_ptr        <= cap_ptr + 8'd1;
+                                if (cap_ptr == 8'd255 && !tape_wrap) tape_full <= 1'b1;
                             end
                             cap_have_prev <= 1'b0;
                         end else if (!tape_full || tape_wrap) begin
@@ -314,15 +307,15 @@ module sram_subsystem (
                                     tape_last_addr <= cap_ptr;
                                     cap_prev_bus   <= bus_sync_in;
                                     cap_run_len    <= 8'd1;
-                                    if (cap_ptr == 10'd1023) begin
+                                    if (cap_ptr == 8'd255) begin
                                         if (tape_wrap) begin
-                                            cap_ptr <= 10'd0;
+                                            cap_ptr <= 8'd0;
                                         end else begin
                                             tape_full   <= 1'b1;
                                             tape_active <= 1'b0;
                                         end
                                     end else begin
-                                        cap_ptr <= cap_ptr + 10'd1;
+                                        cap_ptr <= cap_ptr + 8'd1;
                                     end
                                 end
                             end
@@ -364,7 +357,7 @@ module sram_subsystem (
                                         if (rep_dur_cnt == 8'd0) begin
                                             if (rep_ptr >= tape_last_addr) begin
                                                 if (tape_wrap) begin
-                                                    rep_ptr   <= 10'd0;
+                                                    rep_ptr   <= 8'd0;
                                                     rep_state <= 2'd0;
                                                 end else begin
                                                     tape_active <= 1'b0;
@@ -372,7 +365,7 @@ module sram_subsystem (
                                                     rep_state   <= 2'd0;
                                                 end
                                             end else begin
-                                                rep_ptr   <= rep_ptr + 10'd1;
+                                                rep_ptr   <= rep_ptr + 8'd1;
                                                 rep_state <= 2'd0;
                                             end
                                         end else begin

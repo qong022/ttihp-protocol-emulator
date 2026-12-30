@@ -27,10 +27,10 @@ def test_test_makefile_matches_src_verilog_files():
 def test_rtl_chip_id_magic_and_crc_residuals_match_python():
     top = (REPO_ROOT / "src" / "tt_um_sajitgazula_protocol_emu.v").read_text(encoding="utf-8")
     lane = (REPO_ROOT / "src" / "protocol_lane.v").read_text(encoding="utf-8")
-    assert f"7'h03: rd_data = 8'h{CHIP_ID_V3:02X};" in top
+    assert f"4'h3: rd_page0 = 8'h{CHIP_ID_V3:02X};" in top
     magic_bytes = [(MAGIC_ID_V3 >> s) & 0xFF for s in (24, 16, 8, 0)]
     for i, b in enumerate(magic_bytes):
-        assert f"7'h{0x38 + i:02X}: rd_data = 8'h{b:02X};" in top
+        assert f"4'h{8 + i:X}: rd_page3 = 8'h{b:02X};" in top
     assert "32'hDEBB20E3" in lane
     assert "16'hB001" in lane
     assert "5'h06" in lane
@@ -42,7 +42,9 @@ def test_src_config_json_dual_vdd_and_sram_macros():
     cfg = json.loads((REPO_ROOT / "src" / "config.json").read_text(encoding="utf-8"))
     assert cfg["CLOCK_PERIOD"] in (16.67, 20.0)
     assert "RM_IHPSG13_1P_512x16_c2_bm_bist" in cfg["MACROS"]
-    assert "RM_IHPSG13_1P_1024x16_c2_bm_bist" in cfg["MACROS"]
+    assert "RM_IHPSG13_1P_256x16_c2_bm_bist" in cfg["MACROS"]
+    assert cfg["GRT_ALLOW_CONGESTION"] == 0
+    assert cfg["PL_TARGET_DENSITY_PCT"] <= 50
     conns = "\n".join(cfg["PDN_MACRO_CONNECTIONS"])
     for inst in ("u_sram_l0", "u_sram_l1", "u_sram_tape"):
         assert f"{inst} VPWR VGND VDD! VSS!" in conns

@@ -40,9 +40,9 @@ LAYERS = {
 }
 
 EXPECTED_MACROS = {
-    "u_sram_l0": ("RM_IHPSG13_1P_512x16_c2_bm_bist", (32.64, 49.14), (236.8, 191.34)),
-    "u_sram_l1": ("RM_IHPSG13_1P_512x16_c2_bm_bist", (32.64, 442.26), (236.8, 191.34)),
-    "u_sram_tape": ("RM_IHPSG13_1P_1024x16_c2_bm_bist", (1447.68, 189.0), (236.8, 336.46)),
+    "u_sram_l0": ("RM_IHPSG13_1P_512x16_c2_bm_bist", (1352.16, 11.34), (236.8, 191.34)),
+    "u_sram_l1": ("RM_IHPSG13_1P_512x16_c2_bm_bist", (1352.16, 502.74), (236.8, 191.34)),
+    "u_sram_tape": ("RM_IHPSG13_1P_256x16_c2_bm_bist", (1352.16, 291.06), (236.8, 118.78)),
 }
 
 

@@ -223,18 +223,19 @@ module protocol_lane (
     wire [7:0] lct_rx_ent;
 
     lct_unit u_lct (
-        .clk      (clk),
-        .rst_n    (rst_n),
-        .wr_en    (lct_wr_en),
-        .ptr      (lct_ptr),
-        .wr_data  (lct_wr_data),
-        .rd_data  (lct_rd_data),
-        .tx_state (lct_tx_state),
-        .tx_sym   (lct_tx_sym),
-        .tx_entry (lct_tx_ent),
-        .rx_state (lct_rx_state),
-        .rx_sym   (lct_rx_sym),
-        .rx_entry (lct_rx_ent)
+        .clk          (clk),
+        .rst_n        (rst_n),
+        .host_rd_mode (!lane_en),
+        .wr_en        (lct_wr_en),
+        .ptr          (lct_ptr),
+        .wr_data      (lct_wr_data),
+        .rd_data      (lct_rd_data),
+        .tx_state     (lct_tx_state),
+        .tx_sym       (lct_tx_sym),
+        .tx_entry     (lct_tx_ent),
+        .rx_state     (lct_rx_state),
+        .rx_sym       (lct_rx_sym),
+        .rx_entry     (lct_rx_ent)
     );
 
     // -----------------------------------------------------------------------

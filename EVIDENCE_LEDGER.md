@@ -39,10 +39,16 @@ Epistemic notice: This ASIC is **unfabricated**. Every number below is copied ve
 - `test` run `52256561699`: `completed/failure` (single Tape SRAM burst readback mismatch → fixed locally via `rd_reload_pipe[3]`)
 - `gds` run `52256561719`: `completed/failure` (failed in `Build GDS`, 151 s → fixed locally via official `Project.ExtendPowerStripes` + `src/pdn_cfg.tcl` + `src/sram_bb.v` + `x=273.12/1352.16`)
 
+## Previous `v3-peak` Commit `f8575d2` CI Results (Superseded by Surgical Fix Push)
+
+- `test` (`52261002252`), `docs` (`52261002272`), `lean` (`52261002174`), `pages` (`52261002265`): **`completed/success`**
+- `formal` (`52261002294`): `completed/failure` at `chip_mmio_cover` (`formal_chip_mmio.sv:41` unreached at `depth 12`) → fixed depths across `chip_mmio`/`hostport`/`fifos`/`core`
+- `gds` (`52259800469` & `52261002169`): 6 h timeout at `DRT` iter 44 (`8,703` violations) → single-column right-edge `2.5 KB` SRAM (`x=1352.16`, `9.83%` raw / `13.72%` haloed) + `PL_TARGET_DENSITY_PCT=42` + `GRT_ALLOW_CONGESTION=0` + `DRT_OPT_ITERS=32` + shared `LCT` read mux
+
 ## Pending CI Items (`PENDING_CI_RUN` — Re-Check After Next Push)
 
-- `test.yaml`: `cocotb` RTL + `sigrok-cli` (`SKIP_NO_SIGROK` locally)
-- `formal.yaml`: Verilator `-Wall` + 10 SymbiYosys suites + 22 RTL/CDC formal mutants
+- `test.yaml`: `cocotb` RTL (`512x16` + `256x16`) + `5,120`-cycle fuzz + `sigrok-cli` + `12` real-Verilog RTL mutants (`test/rtl_mutation_test.py`)
+- `formal.yaml`: Verilator `-Wall` + 10 SymbiYosys suites (per-suite TSV table) + 22 RTL/CDC formal mutants
 - `lean.yaml`: Linux CI mirror of `lake build`
 - `pages.yaml`: GitHub Pages deployment of `web/`
-- `gds.yaml`: LibreLane 3.1.0 GDS, 3-corner OpenSTA, stdcell/FF/util/wirelength/vias, `sw/audit_gds.py` on real GDS, `gl_test`, `precheck` (KLayout DRC/LVS/antenna), `viewer`
+- `gds.yaml`: LibreLane 3.1.0 GDS (`60 MHz`, single-column `2.5 KB` SRAM), compact DRT/GRT/STA summary, `sw/audit_gds.py` on real GDS, `gl_test`, `precheck`, `viewer`

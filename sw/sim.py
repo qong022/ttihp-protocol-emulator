@@ -3,7 +3,7 @@
 Matches `docs/isa.md` and `src/*.v` 1:1 cycle-for-cycle, including:
 - 512 x 16-bit instruction memory SRAM backend per lane (`IMEM_DEPTH=512`)
 - Registered `IR` + 3-entry prefetch queue with exact 2-clk startup & taken-branch bubble
-- 1024 x 16-bit shared Tape SRAM (`HOST_RW`, `CAPTURE_RLE`, `REPLAY`)
+- 256 x 16-bit shared Tape SRAM (`HOST_RW`, `CAPTURE_RLE`, `REPLAY`)
 - 7-mode single-cycle CRC engine (adds IEEE 802.3 CRC-32, poly 0xEDB88320)
 - Host-loadable LCT (16-state x 2-symbol TX/RX LUT) + bounded digital CDR
 - 0-cycle Reflex Crossbar from registered event sources
@@ -44,7 +44,7 @@ from sw.asm import (
 )
 
 FIFO_DEPTH = 8
-TAPE_DEPTH = 1024
+TAPE_DEPTH = 256
 
 
 def bit_reverse8(value: int) -> int:
@@ -343,7 +343,7 @@ class ProtocolSim:
         self.reflex_cfg1: int = 0x00
         self.config_err: int = 0x00
 
-        # Shared 1024 x 16 Tape SRAM
+        # Shared 256 x 16 Tape SRAM
         self.tape_mem: List[int] = [0] * TAPE_DEPTH
         self.tape_ctrl: int = 0x00
         self.tape_div: int = 0

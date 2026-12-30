@@ -12,7 +12,8 @@
  *       [1] out_len_is_2 (1 => emit phase0 then phase1 across 2 calls), [0] consume_in_bit
  *   - RX LUT index: {rx_state[3:0], rx_sym} -> 32 x 8-bit entries (ptr 32..63):
  *       [7:4] next_state, [3] data_bit, [2] data_valid, [1] err_flag, [0] reserved
- *   - Host writes are only permitted via `wr_en` when lane is halted (gated at top).
+ *   - Host writes and reads share the single 32:1 x 8-bit read mux per bank via
+ *     `host_rd_mode` (asserted when lane is halted), halving LUT read-mux area/wires.
  *   - Zero combinational loops; readback is pure mux from registered LUT storage.
  */
 
@@ -23,6 +24,7 @@ module lct_unit (
     input  wire       rst_n,
 
     // Host indirect write/read port (ptr 0..31 = TX LUT, 32..63 = RX LUT)
+    input  wire       host_rd_mode,
     input  wire       wr_en,
     input  wire [5:0] ptr,
     input  wire [7:0] wr_data,
@@ -41,9 +43,13 @@ module lct_unit (
     reg [7:0] tx_lut [0:31];
     reg [7:0] rx_lut [0:31];
 
-    assign tx_entry = tx_lut[{tx_state, tx_sym}];
-    assign rx_entry = rx_lut[{rx_state, rx_sym}];
-    assign rd_data  = ptr[5] ? rx_lut[ptr[4:0]] : tx_lut[ptr[4:0]];
+    // Single shared read mux per bank (cuts duplicate 32:1x8 readback muxes in half)
+    wire [4:0] tx_rd_idx = host_rd_mode ? ptr[4:0] : {tx_state, tx_sym};
+    wire [4:0] rx_rd_idx = host_rd_mode ? ptr[4:0] : {rx_state, rx_sym};
+
+    assign tx_entry = tx_lut[tx_rd_idx];
+    assign rx_entry = rx_lut[rx_rd_idx];
+    assign rd_data  = ptr[5] ? rx_entry : tx_entry;
 
     integer i;
 

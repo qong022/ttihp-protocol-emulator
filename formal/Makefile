@@ -13,10 +13,24 @@ SUITES := \
 
 .PHONY: all clean $(SUITES)
 
-all: $(SUITES)
+# Run all 10 suites without aborting on the first failure; write per-suite status.
+all:
+	@rm -f suite_results.tsv
+	@fail=0; \
+	for s in $(SUITES); do \
+		echo "=== SBY SUITE: $$s ==="; \
+		if sby -f $$s.sby; then \
+			echo -e "$$s\tPASS" >> suite_results.tsv; \
+		else \
+			echo -e "$$s\tFAIL" >> suite_results.tsv; \
+			fail=1; \
+		fi; \
+	done; \
+	cat suite_results.tsv; \
+	exit $$fail
 
 $(SUITES):
 	sby -f $@.sby
 
 clean:
-	rm -rf $(SUITES) *_bmc *_prove *_cover
+	rm -rf $(SUITES) *_bmc *_prove *_cover suite_results.tsv

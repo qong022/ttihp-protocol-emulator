@@ -237,7 +237,7 @@ def test_tape_sram_capture_rle_and_replay():
     )
     sim = ProtocolSim(prog)
     sim.run(80)
-    # RLE capture should have recorded multiple transitions in 1024x16 Tape SRAM
+    # RLE capture should have recorded multiple transitions in 256x16 Tape SRAM
     assert sim.tape_last_addr >= 2
     assert any(((sim.tape_mem[i] >> 8) & 1) == 0 for i in range(sim.tape_last_addr + 1))
     assert any(((sim.tape_mem[i] >> 8) & 1) == 1 for i in range(sim.tape_last_addr + 1))

@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p /tmp/sram_verilog
           BASE="https://raw.githubusercontent.com/IHP-GmbH/IHP-Open-PDK/${PDK_SHA}/ihp-sg13g2/libs.ref/sg13g2_sram/verilog"
-          for f in RM_IHPSG13_1P_core_behavioral_bm_bist.v RM_IHPSG13_1P_512x16_c2_bm_bist.v RM_IHPSG13_1P_1024x16_c2_bm_bist.v; do
+          for f in RM_IHPSG13_1P_core_behavioral_bm_bist.v RM_IHPSG13_1P_512x16_c2_bm_bist.v RM_IHPSG13_1P_256x16_c2_bm_bist.v; do
             curl -fsSL "${BASE}/${f}" -o "/tmp/sram_verilog/${f}"
           done
           ls -la /tmp/sram_verilog
@@ -55,6 +55,47 @@ jobs:
           make clean
           SRAM_VERILOG_DIR=/tmp/sram_verilog make
           python -m cocotb_tools.check_results results.xml
+
+      - name: Run real-Verilog RTL mutation suite (12 mutants vs cocotb)
+        shell: bash
+        run: |
+          python test/rtl_mutation_test.py --sram-dir /tmp/sram_verilog --out evidence/rtl_mutants.json
+
+      - name: Publish sigrok, fuzz & RTL mutation summary
+        if: always()
+        shell: bash
+        run: |
+          python - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          print("### Verification Visibility Summary (`test.yaml`)")
+          sr = Path("signoff/sigrok/sigrok_report.json")
+          if sr.is_file():
+              d = json.loads(sr.read_text(encoding="utf-8"))
+              out = str(d.get("uart_sigrok_out", ""))
+              passes = out.count("54")
+              print(f"- **`sigrok-cli` UART decoder:** status=`{d.get('status')}`, decoded_matches=`{passes}` (expected `0x54, 0x54`)")
+          else:
+              print("- **`sigrok-cli`:** report missing")
+
+          fuzz_cycles = int(__import__("re").search(r"FUZZ_CYCLES_DEFAULT\s*=\s*([0-9_]+)", Path("sw/fuzz_lockstep.py").read_text()).group(1).replace("_", ""))
+          rx = Path("test/results.xml")
+          if rx.is_file():
+              tree = ET.parse(rx)
+              tcs = list(tree.iter("testcase"))
+              fails = sum(1 for tc in tcs if tc.find("failure") is not None or tc.find("error") is not None)
+              fuzz_tc = [tc for tc in tcs if "lockstep_fuzzer" in tc.attrib.get("name", "")]
+              fuzz_ok = bool(fuzz_tc) and all(tc.find("failure") is None and tc.find("error") is None for tc in fuzz_tc)
+              print(f"- **`cocotb` RTL suite:** `{len(tcs) - fails}/{len(tcs)}` passed (with pinned `512x16` + `256x16` IHP SRAM Verilog)")
+              print(f"- **`cocotb` RTL↔Python lockstep fuzz:** `{fuzz_cycles}` cycles, status=`{'PASS' if fuzz_ok else 'FAIL'}`")
+
+          rm = Path("evidence/rtl_mutants.json")
+          if rm.is_file():
+              d = json.loads(rm.read_text(encoding="utf-8"))
+              print(f"- **Real-Verilog RTL mutants (`src/*.v` vs `cocotb`):** **`{d.get('killed')}/{d.get('total')}`** ({d.get('kill_rate_pct')}%)")
+          PY
 
       - name: Test Summary
         uses: test-summary/action@v2.6
@@ -87,3 +128,4 @@ jobs:
             test/results.xml
             test/output/*
             signoff/sigrok/*
+            evidence/rtl_mutants.json

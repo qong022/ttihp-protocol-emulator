@@ -9,7 +9,7 @@ Targets `ttboard.demoboard.DemoBoard` (`RPMode.ASIC_RP_CONTROL`,
   Stage 3: Full March-C / Checkerboard / Address-Uniqueness BIST across ALL 3 SRAM macros:
              - u_sram_l0   (512 x 16 IMEM)
              - u_sram_l1   (512 x 16 IMEM)
-             - u_sram_tape (1024 x 16 Capture/Replay Tape)
+             - u_sram_tape (256 x 16 Capture/Replay Tape)
   Stage 4: Joinable FIFO (`FJOIN_TX`/`FJOIN_RX`) + sticky `CONFIG_ERR` self-test
   Stage 5: `LCT` + 7-mode CRC (incl. CRC-32 IEEE 802.3) + `TS`/`WAIT_AT` + Reflex check
   Stage 6: Live UART 115200 loopback self-test (`"TTv3"` payload)
@@ -156,8 +156,8 @@ def run_bringup_stages() -> None:
     print("[Stage 2 PASS] SPI R/W and CMD_STROBE decoupling verified")
 
     # Stage 3: Tape SRAM March/Checkerboard/Address-Uniqueness BIST
-    assert march_c_tape_bist(host, depth=1024), "Tape SRAM BIST failed"
-    print("[Stage 3 PASS] u_sram_tape 1024x16 checkerboard & uniqueness BIST passed")
+    assert march_c_tape_bist(host, depth=256), "Tape SRAM BIST failed"
+    print("[Stage 3 PASS] u_sram_tape 256x16 checkerboard & uniqueness BIST passed")
 
     # Stage 4: CONFIG_ERR guard (IMEM write while running)
     host.write(REG_CONFIG_ERR, [0xFF])

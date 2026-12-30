@@ -221,7 +221,7 @@ async def test_spi_loader_chip_id_and_regs(dut):
     )
     assert ((t1 - t0) & 0xFFFF) >= 100
 
-    # Smoke-test 1024x16 foundry Tape SRAM (u_sram_tape) write + readback!
+    # Smoke-test 256x16 foundry Tape SRAM (u_sram_tape) write + readback!
     await spi_write(dut, REG_TAPE_CTRL, [0x00])  # HOST_RW
     await spi_write(dut, REG_TAPE_PTR_LO, [0x00, 0x00])
     await spi_write(dut, REG_TAPE_DATA_LO, [0x34, 0x12, 0xCD, 0xAB])
