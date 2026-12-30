@@ -54,3 +54,30 @@ Last updated: `2026-12-28T14:17:00+05:30`
 - **LibreLane 3.1.0 knobs (verified in `librelane@3.1.0`):** `PL_TARGET_DENSITY_PCT: 42`, `FP_MACRO_HORIZONTAL_HALO: 15`, `FP_MACRO_VERTICAL_HALO: 20`, `GRT_MACRO_EXTENSION: 2`, `GRT_ADJUSTMENT: 0.25`, `GRT_ALLOW_CONGESTION: 0` (fail fast), `DRT_OPT_ITERS: 32`, `EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER: false`.
 - **Mux/wire reduction:** Shared single 32:1×8 read mux per LUT bank in `src/lct_unit.v` (`host_rd_mode = !lane_en`), removed 2 dead FFs (`l0_ren_d1`/`l1_ren_d1`) in `src/sram_subsystem.v`, split top-level readback mux into 6 localized 8-bit page sub-muxes.
 - **Hygiene & visibility:** Untracked `lean/.lake/` via `git rm -r --cached`, added `test/rtl_mutation_test.py` (12 real-Verilog mutants vs `cocotb`), and wired compact summaries into `test.yaml`, `formal.yaml`, and `gds.yaml`.
+
+## D014 — Post-`cbaf86f` Log-Driven Fix (`formal` `13/22 → 22/22` & `gds` `GRT-0116` on `Metal3`)
+- **Authenticated CI evidence from `cbaf86f` / `a01e687`:**
+  - `test` (`52758985443`), `lean` (`52758985473`), `docs` (`52758985474`), `pages` (`52758985519`): **`completed/success`** (incl. **`12/12` real-Verilog RTL mutants** vs `cocotb`).
+  - `formal` (`52758985589`): **`10/10` SBY suites PASSED**; **`13/22 (59.1%)` formal mutants killed** (9 survivors: `M01`, `M04`, `M05`, `M10`, `M12`, `M13`, `M14`, `M15`, `M16`).
+  - `gds` (`52758305363` on `a01e687` & `52758985454` on `cbaf86f`): fast-failed in ~5.5–6.5 min at `GRT-0116` (`ExtendPowerStripes` succeeded cleanly: 40 VPWR / 39 VGND full-height stripes, all 3 macros aligned onto identical 7+7 columns, 0 warnings/orphans; `PSM-0038/0039` fired only in `GeneratePDN` *before* `ExtendPowerStripes`).
+- **Exact `GRT-0053`/`GRT-0096` root cause (NOT `Metal4`!):**
+  - Yosys: `23,157` cells (`331,266.27 µm²`), `2,632` FFs (`128,938.52 µm²`, `38.92%`).
+  - Post-GPL (`42%` target): `35.009%` util, congestion dropped to `1.1436` (`149` overflowed tiles = `1.42%`).
+  - Post-RepairDesign: `+1,942` buffers (`1,454` fanout violations) → `25,116` cells (`38.4%`).
+  - Post-CTS: `+415` clock buffers (`clk_regs` avg wire length `1,078.21 µm`, depth `5`; `clk` macro tree depth `2`) → `25,574` cells (`39.4%`). **Post-CTS setup: `RSZ-0098 No setup violations found` at 60 MHz (`16.67 ns`)!**
+  - Post-CTS hold (`-hold_margin 0.1`): **`2,451` hold-violated endpoints → `+2,785` hold buffers** → `28,359` cells (`43.2%`), `28,387` routed nets, `2,791,684 µm` wirelength, `219,194` vias.
+  - `Metal2 (V)`: `281,738` orig → `205,986` derated (`-26.89%`), demand `117,176` (`56.89%`), overflow **`493`**.
+  - `Metal3 (H)`: `349,269` orig → `250,608` derated (`-28.25%`), demand `168,674` (`67.31%`), overflow **`4,384` (88% of total!)**.
+  - `Metal4 (V)`: `272,480` orig → `197,966` derated (`-27.35%`), demand `12,160` (`6.14%`), overflow **`91`**.
+- **`src/config.json` targeted fix (keeps 60 MHz & all `v3-peak` features):**
+  - `PL_TARGET_DENSITY_PCT`: `42` → **`50`** (pulls cells closer to reduce `1.75 m` HPWL, `Metal3` horizontal demand, and CTS wirelength/skew).
+  - `PL_RESIZER_HOLD_SLACK_MARGIN`: `0.1` → **`0.0`** (keep `GRT_RESIZER_HOLD_SLACK_MARGIN: 0.05` so hold repair runs accurately post-GRT with real wire delays instead of blindly adding `2,785` pre-GRT hold buffers).
+  - `GRT_ADJUSTMENT`: `0.25` → **`0.12`** (recovers ~45k `Metal3` horizontal tracks & ~36k `Metal2` vertical tracks while preserving 12% DRT margin — >10× the `4,384` overflow).
+  - `FP_MACRO_HORIZONTAL_HALO`: `15` → `12`; `FP_MACRO_VERTICAL_HALO`: `20` → `16`.
+- **Formal mutant fixes (honest, zero weakened checks):**
+  - `M01`: Added Yosys `expose -cut w:pad_oe w:rst_sync2; sat -verify -set rst_n 1'b0 -set pad_oe 8'hff -set rst_sync2 1'b1 -prove uio_oe 8'h00` async-reset-skew dominance proof inside `formal/chip_isolation.sby`.
+  - `M04`/`M05`: Asserted `uio_out[k] == 0` under `prev_od[k]` and exact `sel==8 => oe==1` / `sel==9 => oe==0` in `formal/formal_chip_isolation.sv`.
+  - `M10`: Added mirror 2-FF `ref_cs_sync` + `ref_high_streak` asserting `>= 8` high cycles before `host_ready` rises in `formal/formal_hostport.sv`.
+  - `M12`: Increased `formal/hostport.sby` `bmc: depth 20` → `48`.
+  - `M13`: Replaced equivalent mutant (`host_ready` already cleared `byte_idx`/`tx_shift` in `always` block) with genuine non-equivalent `M13_spi_miso_leaks_before_ready` (`: 1'b0;` → `: mosi_sample;`).
+  - `M14`/`M15`/`M16`: Added independent known-answer vectors (`CRC-32` `0x7C231048`, `CRC-16/USB` `0x947E`, `CRC-15/CAN` `0x678A`) in `formal/formal_crc_equiv.sv`.

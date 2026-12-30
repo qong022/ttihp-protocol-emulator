@@ -27,10 +27,23 @@ module formal_hostport (
     reg init = 1'b1;
     reg prev_ready = 1'b0;
     reg prev_rst_sync_n = 1'b0;
+    reg [1:0] ref_cs_sync = 2'b11;
+    reg [3:0] ref_high_streak = 4'd0;
     always @(posedge clk) begin
         init <= 1'b0;
         prev_ready <= host_ready;
         prev_rst_sync_n <= rst_sync_n;
+        if (!rst_n) begin
+            ref_cs_sync     <= 2'b11;
+            ref_high_streak <= 4'd0;
+        end else begin
+            ref_cs_sync <= {ref_cs_sync[0], spi_cs_n};
+            if (!rst_sync_n || !ref_cs_sync[1]) begin
+                ref_high_streak <= 4'd0;
+            end else if (ref_high_streak < 4'd15) begin
+                ref_high_streak <= ref_high_streak + 4'd1;
+            end
+        end
     end
     always @(*) if (init) assume(!rst_n);
 
@@ -43,6 +56,10 @@ module formal_hostport (
                 assert(!l1_rx_pop);
                 assert(!tape_rd_adv);
                 assert(!spi_miso);
+            end
+            // Startup holdoff: host_ready cannot assert until cs_n_sync stayed high >= 8 clk after rst_sync_n
+            if (!prev_ready && host_ready) begin
+                assert(ref_high_streak >= 4'd8);
             end
             // If rst_sync_n was low on the previous edge, host_ready MUST be low now
             if (!prev_rst_sync_n) begin

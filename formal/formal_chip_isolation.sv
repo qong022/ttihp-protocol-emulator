@@ -63,10 +63,16 @@ module formal_chip_isolation (
 
     always @(posedge clk) begin
         if (!init) begin
-            // Open-drain electrical safety: !(uio_oe[i] && uio_out[i])
+            // Open-drain electrical safety: !(uio_oe[i] && uio_out[i]) AND pad_out forced 0
             for (k = 0; k < 8; k = k + 1) begin
                 if (prev_od[k]) begin
                     assert(!(uio_oe[k] && uio_out[k]));
+                    assert(uio_out[k] == 1'b0);
+                    // Constant drive 0 (sel==8) must pull low (oe=1); constant 1 (sel==9) must release (oe=0)
+                    if (prev_rst_n && rst_n && rst_sync_n) begin
+                        if (prev_sel[k*4 +: 4] == 4'd8) assert(uio_oe[k] == 1'b1);
+                        if (prev_sel[k*4 +: 4] == 4'd9) assert(uio_oe[k] == 1'b0);
+                    end
                 end
                 // Unowned Lane 1 driving uio0 (owned by Lane 0) must stay clamped to 0
                 if (prev_rst_n && (prev_sel[3:0] == 4'd4) && (prev_owner[1:0] == 2'b01)) begin

@@ -28,6 +28,10 @@ module formal_crc_equiv (
     always @(*) begin
         assume(mode <= 3'd6);
         assert(par_next == s8);
+        // Independent known-answer vectors (prevents equivalent-mutant poly cancellation)
+        if (mode == 3'd6 && state == 32'hFFFFFFFF && data_byte == 8'h31) assert(par_next == 32'h7C231048);
+        if (mode == 3'd5 && state == 32'h0000FFFF && data_byte == 8'h31) assert(par_next == 32'h0000947E);
+        if (mode == 3'd2 && state == 32'h00000000 && data_byte == 8'h81) assert(par_next == 32'h0000678A);
         cover(mode == 3'd6 && data_byte != 8'd0 && par_next != state);
     end
 endmodule
