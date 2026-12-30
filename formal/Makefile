@@ -20,9 +20,9 @@ all:
 	for s in $(SUITES); do \
 		echo "=== SBY SUITE: $$s ==="; \
 		if sby -f $$s.sby; then \
-			echo -e "$$s\tPASS" >> suite_results.tsv; \
+			printf '%s\tPASS\n' "$$s" >> suite_results.tsv; \
 		else \
-			echo -e "$$s\tFAIL" >> suite_results.tsv; \
+			printf '%s\tFAIL\n' "$$s" >> suite_results.tsv; \
 			fail=1; \
 		fi; \
 	done; \

@@ -12,9 +12,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y curl xz-utils make verilator iverilog yosys yices2 z3 python3-pip || true
-          TAG=$(curl -fsSL https://api.github.com/repos/YosysHQ/oss-cad-suite-build/releases/latest | python3 -c "import sys,json; print(json.load(sys.stdin)['tag_name'])")
-          DSTR=$(echo "$TAG" | tr -d '-')
-          curl -fsSL "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${TAG}/oss-cad-suite-linux-x64-${DSTR}.tgz" -o /tmp/oss-cad-suite.tgz
+          TAG="2026-12-30"
+          DSTR="20261230"
+          curl -fsSL --retry 3 --retry-delay 5 "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${TAG}/oss-cad-suite-linux-x64-${DSTR}.tgz" -o /tmp/oss-cad-suite.tgz
           tar -xzf /tmp/oss-cad-suite.tgz -C /opt
           echo "/opt/oss-cad-suite/bin" >> $GITHUB_PATH
 
