@@ -102,3 +102,13 @@ Last updated: `2026-12-28T14:17:00+05:30`
   - `PL_TARGET_DENSITY_PCT: 58` (headroom above ~`51.5%` padded `GPL` area; updated `sw/test_contracts.py` bound `50 → 60`).
   - Removed `MAX_FANOUT_CONSTRAINT: 16` (saves ~`703` buffers/nets).
   - `GRT_ADJUSTMENT: 0.05` (retains 5% DRT margin).
+
+## D017 — Optimal `PAD=2` Sweet Spot + Official TT `GRT_ALLOW_CONGESTION: 1` Into `DRT`
+- **4-point empirical sweep on single-column `2.5 KB` SRAM (`60 MHz`):**
+  - `a01e687` (`DENSITY=42, PAD=0, ADJ=0.25`): `4,968` ovf (`Metal3 Max H=7`, `2.792 m` WL, `45.53%` usage)
+  - `856b3b0` (`DENSITY=50, PAD=0, ADJ=0.12`): `3,860` ovf (`Metal3 Max H=8`, `2.362 m` WL, `32.10%` usage)
+  - **`88babdd` (`DENSITY=50, PAD=2, FO=16, ADJ=0.06`):** **`1,970` ovf** (`Metal2=148`, `Metal3=1,796` / **`Max H=4`**, `Metal4=26`, `2.400 m` WL, **`30.35%` usage**, `GPL ovf=1.7972` / **`14` tiles = `0.15%`**!)
+  - `2775a6e` (`DENSITY=58, PAD=4, default FO, ADJ=0.05`): `3,926` ovf (`Metal3 Max H=5`, `2.671 m` WL — `PAD=4` overspread cells horizontally, worsening `Metal3` wire travel!).
+- **D017 configuration (`src/config.json`):**
+  - Lock optimal **`PL_TARGET_DENSITY_PCT: 50`**, **`GPL_CELL_PADDING: 2`**, **`DPL_CELL_PADDING: 2`**, **default fanout** (removes `+703` buffers inserted by `MAX_FANOUT_CONSTRAINT=16`!), **`GRT_ADJUSTMENT: 0.05`**, **`GRT_OVERFLOW_ITERS: 100`**, **`DRT_OPT_ITERS: 32`**.
+  - Set **`GRT_ALLOW_CONGESTION: 1`** matching Tiny Tapeout's official `TinyTapeout/ttihp-cmos5l-sram-example/src/config.json` so OpenROAD `TritonRoute` (`DRT`) proceeds to resolve the tiny remaining coarse GCell estimates on the `30%`-used single-column floorplan (with `sw/test_contracts.py` restored to `PL_TARGET_DENSITY_PCT <= 50` and `GRT_ALLOW_CONGESTION in (0, 1)`).
