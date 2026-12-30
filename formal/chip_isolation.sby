@@ -18,6 +18,8 @@ read -formal pin_crossbar.v
 hierarchy -top pin_crossbar
 proc
 expose -cut w:pad_oe w:rst_sync2
+delete t:$adff t:$adffe t:$dff
+opt_clean
 sat -verify -set rst_n 1'b0 -set pad_oe 8'hff -set rst_sync2 1'b1 -prove uio_oe 8'h00
 design -reset
 
