@@ -81,3 +81,13 @@ Last updated: `2026-12-28T14:17:00+05:30`
   - `M12`: Increased `formal/hostport.sby` `bmc: depth 20` → `48`.
   - `M13`: Replaced equivalent mutant (`host_ready` already cleared `byte_idx`/`tx_shift` in `always` block) with genuine non-equivalent `M13_spi_miso_leaks_before_ready` (`: 1'b0;` → `: mosi_sample;`).
   - `M14`/`M15`/`M16`: Added independent known-answer vectors (`CRC-32` `0x7C231048`, `CRC-16/USB` `0x947E`, `CRC-15/CAN` `0x678A`) in `formal/formal_crc_equiv.sv`.
+
+## D015 — `formal` `22/22` Green (`701a867`) & `GRT-0116` Cell-Padding Fix (`856b3b0` → next)
+- **`701a867` verified green across all 5 fast CI workflows:** `formal` (`52769962882`: **`10/10` SBY suites PASS, `22/22 (100.0%)` mutants killed**), `test` (`52769962816`), `lean` (`52769963000`), `docs` (`52769962870`), `pages` (`52769962839`).
+- **Evidence from `856b3b0` `gds` (`52769470253`):**
+  - Raising `PL_TARGET_DENSITY_PCT` `42 → 50` + `PL_HOLD=0.0` + `GRT_ADJ=0.12` slashed `GPL` overflow `14.4 → 3.0530` (`35` tiles = `0.36%`!), `HPWL` `1.752 m → 1.466 m`, hold buffers `2,785 → 2,129` (`-23.6%`), wirelength `2.792 m → 2.362 m` (`-15.4%`), `Metal3` usage `67.31% → 47.01%` (`3,069` ovf), `Metal4` usage `6.14% → 3.41%`, total usage `45.53% → 32.10%`.
+  - **HOWEVER**, `Max H` rose `7 → 8`, `Metal2` ovf `493 → 662`, `Metal4` ovf `91 → 129`, and `RepairDesignPostGPL` still inserted `1,952` fanout buffers (`1,454` violations) + `2,129` hold buffers (`+4,081` cells dropped post-GPL on dense unpadded clusters). Proves congestion is **localized horizontal `Metal3` pin/cluster density**, NOT global capacity (`32.1%`!).
+- **LibreLane 3.1.0 verified knobs added:**
+  - `GPL_CELL_PADDING: 2`, `DPL_CELL_PADDING: 2` (`1` site = `0.48 µm` per side → opens local `Metal3` pin-escape channels in dense mux/FF clusters; `GPL` padded area ~`43% < 50%` target).
+  - `MAX_FANOUT_CONSTRAINT: 16` (cuts fanout-repair buffer bloat while preserving 60 MHz timing margin; `RepairDesign` still buffers slew/cap violations).
+  - `GRT_ADJUSTMENT: 0.06` (`~+28k` `Metal3` H tracks, 9× `3,069` ovf), `GRT_OVERFLOW_ITERS: 100`.

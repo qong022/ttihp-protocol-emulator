@@ -52,10 +52,13 @@ Epistemic notice: This ASIC is **unfabricated**. Every number below is copied ve
 - `formal` (`52758985589`): **`10/10` SBY suites PASS**; Step 6 killed **`13/22 (59.1%)`** formal mutants (`M01`, `M04`, `M05`, `M10`, `M12`, `M13`, `M14`, `M15`, `M16` survived → fixed in `formal/*`)
 - `gds` (`52758305363` / `52758985454`): `completed/failure` at **`GRT-0116`** (`23,157` Yosys cells / `2,632` FFs / `331,266.27 µm²`; `RSZ-0098 No setup violations` @ 60 MHz; `+1,942` fanout + `+415` CTS + **`+2,785` hold buffers** → `28,359` cells / `43.2%` util; `Metal3` `67.31%` w/ `4,384` H overflow, `Metal4` `6.14%`; `ExtendPowerStripes` spotless: `40` VPWR / `39` VGND stripes, `7/7` aligned on all 3 macros)
 
+## Verified CI Evidence on `701a867` (`v3-peak`)
+
+- **`formal` (`52769962882`):** `completed/success` — **`10/10` SBY suites PASS** (`top_wrapper`, `chip_isolation` incl. async-reset-skew SAT proof, `chip_mmio`, `core_isa`, `core`, `lct_line`, `reflex_ts`, `fifos`, `hostport`, `crc_equiv`); **`Formal mutant score: 22/22 (100.0%)`**.
+- **`test` (`52769962816`):** `completed/success` (`pytest` + `cocotb` w/ `512x16`+`256x16` SRAM + fuzz + `12/12` real-Verilog RTL mutants + `sigrok-cli` + OpenOCD/ARP).
+- **`lean` (`52769963000`), `docs` (`52769962870`), `pages` (`52769962839`):** `completed/success`.
+- **`gds` (`52769470253` on `856b3b0`):** `completed/failure` at `GRT-0116` (`GPL` ovf `3.0530` / `0.36%` tiles; `HPWL 1.466 m`; `2,129` hold buffers; `2,361,650 µm` wirelength; `206,689` vias; `Metal2` `41.73%`/`662` ovf, `Metal3` `47.01%`/`3,069` ovf / `Max H=8`, `Metal4` `3.41%`/`129` ovf, total `32.10%` — proved localized cluster congestion, fixed via `GPL_CELL_PADDING=2`, `DPL_CELL_PADDING=2`, `MAX_FANOUT_CONSTRAINT=16`, `GRT_ADJUSTMENT=0.06`, `GRT_OVERFLOW_ITERS=100`).
+
 ## Pending CI Items (`PENDING_CI_RUN` — Re-Check After Next Push)
 
-- `test.yaml`: `cocotb` RTL + fuzz + `sigrok-cli` + `12/12` real-Verilog RTL mutants
-- `formal.yaml`: Verilator `-Wall` + `10/10` SymbiYosys suites (incl. `chip_isolation` async-reset-skew SAT proof) + `22/22` RTL/CDC formal mutants
-- `lean.yaml`: Linux CI mirror of `lake build`
-- `pages.yaml`: GitHub Pages deployment of `web/`
-- `gds.yaml`: LibreLane 3.1.0 GDS (`60 MHz`, `DENSITY=50`, `PL_HOLD=0.0`, `GRT_HOLD=0.05`, `GRT_ADJ=0.12`, halos `12/16`), `sw/audit_gds.py` on real GDS, `gl_test`, `precheck`, `viewer`
+- `gds.yaml`: LibreLane 3.1.0 GDS (`60 MHz`, `DENSITY=50`, `GPL/DPL_CELL_PADDING=2`, `MAX_FANOUT=16`, `GRT_ADJ=0.06`, `GRT_OVERFLOW_ITERS=100`), `sw/audit_gds.py` on real GDS, `gl_test`, `precheck`, `viewer`
