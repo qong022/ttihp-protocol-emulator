@@ -44,7 +44,7 @@ def test_src_config_json_dual_vdd_and_sram_macros():
     assert "RM_IHPSG13_1P_512x16_c2_bm_bist" in cfg["MACROS"]
     assert "RM_IHPSG13_1P_256x16_c2_bm_bist" in cfg["MACROS"]
     assert cfg["GRT_ALLOW_CONGESTION"] == 0
-    assert cfg["PL_TARGET_DENSITY_PCT"] <= 50
+    assert cfg["PL_TARGET_DENSITY_PCT"] <= 60
     conns = "\n".join(cfg["PDN_MACRO_CONNECTIONS"])
     for inst in ("u_sram_l0", "u_sram_l1", "u_sram_tape"):
         assert f"{inst} VPWR VGND VDD! VSS!" in conns

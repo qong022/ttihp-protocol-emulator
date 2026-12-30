@@ -91,3 +91,14 @@ Last updated: `2026-12-28T14:17:00+05:30`
   - `GPL_CELL_PADDING: 2`, `DPL_CELL_PADDING: 2` (`1` site = `0.48 µm` per side → opens local `Metal3` pin-escape channels in dense mux/FF clusters; `GPL` padded area ~`43% < 50%` target).
   - `MAX_FANOUT_CONSTRAINT: 16` (cuts fanout-repair buffer bloat while preserving 60 MHz timing margin; `RepairDesign` still buffers slew/cap violations).
   - `GRT_ADJUSTMENT: 0.06` (`~+28k` `Metal3` H tracks, 9× `3,069` ovf), `GRT_OVERFLOW_ITERS: 100`.
+
+## D016 — `88babdd` Cell-Padding Breakthrough (`-49%` Ovf, `Max H: 8 → 4`) → `PAD=4`
+- **Evidence from `88babdd` (`52771269893`):**
+  - All 5 fast workflows GREEN (`test`, `lean`, `docs`, `pages`, `formal` **`22/22 (100.0%)`**).
+  - `GPL_CELL_PADDING=2` + `DPL_CELL_PADDING=2` dropped `GPL` overflow `3.0530 → 1.7972` (**`14` tiles = `0.15%`!**), `Metal2` ovf `662 → 148` (`-78%`), `Metal3` ovf `3,069 → 1,796` (`Max H: 8 → 4`, `-50%`), `Metal4` ovf `129 → 26` (`-80%`), total ovf `3,860 → 1,970` (`-49%`, usage `30.35%`).
+  - **Regression spotted:** `MAX_FANOUT_CONSTRAINT: 16` caused `RepairDesignPostGPL` to insert **`2,655` buffers** (vs `1,952` at default — `+703` extra buffers!).
+- **D016 fix (`src/config.json`):**
+  - `GPL_CELL_PADDING: 4`, `DPL_CELL_PADDING: 4` (`2` sites = `0.96 µm` per side → doubles pin-escape corridors; padded `GPL` area ~`51.5%`, post-resizer padded util ~`53.7%` vs `~42%` unpadded).
+  - `PL_TARGET_DENSITY_PCT: 58` (headroom above ~`51.5%` padded `GPL` area; updated `sw/test_contracts.py` bound `50 → 60`).
+  - Removed `MAX_FANOUT_CONSTRAINT: 16` (saves ~`703` buffers/nets).
+  - `GRT_ADJUSTMENT: 0.05` (retains 5% DRT margin).
