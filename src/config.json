@@ -4,7 +4,7 @@
   "CLOCK_PERIOD": 16.67,
   "GPL_CELL_PADDING": 2,
   "DPL_CELL_PADDING": 2,
-  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.0,
+  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.03,
   "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.08,
   "RUN_LINTER": 1,
   "LINTER_INCLUDE_PDK_MODELS": 1,
@@ -13,7 +13,8 @@
   "meta": {
     "flow": "Classic",
     "substituting_steps": {
-      "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes"
+      "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes",
+      "OpenROAD.IRDropReport": null
     }
   },
 

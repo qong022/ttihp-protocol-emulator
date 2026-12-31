@@ -80,7 +80,9 @@ def main() -> None:
         stns = pick(raw_metrics, f"timing__setup__tns__corner:{c}")
         hwns = pick(raw_metrics, f"timing__hold__ws__corner:{c}", f"timing__hold__wns__corner:{c}")
         htns = pick(raw_metrics, f"timing__hold__tns__corner:{c}")
-        slew_v = pick(raw_metrics, f"timing__setup_vio__count__corner:{c}", f"design__max_slew_violation__count__corner:{c}")
+        setup_vio = pick(raw_metrics, f"timing__setup_vio__count__corner:{c}")
+        hold_vio = pick(raw_metrics, f"timing__hold_vio__count__corner:{c}")
+        slew_v = pick(raw_metrics, f"design__max_slew_violation__count__corner:{c}")
         fan_v = pick(raw_metrics, f"design__max_fanout_violation__count__corner:{c}")
         cap_v = pick(raw_metrics, f"design__max_cap_violation__count__corner:{c}")
         fmax_mhz = None
@@ -89,8 +91,10 @@ def main() -> None:
         sta_corners[c] = {
             "setup_ws_ns": swns,
             "setup_tns_ns": stns,
+            "setup_vio_count": setup_vio,
             "hold_ws_ns": hwns,
             "hold_tns_ns": htns,
+            "hold_vio_count": hold_vio,
             "slew_vio_count": slew_v,
             "fanout_vio_count": fan_v,
             "cap_vio_count": cap_v,
