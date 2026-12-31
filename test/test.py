@@ -976,7 +976,7 @@ async def test_lockstep_fuzzer_5120_cycles(dut):
 async def test_live_single_lane_hotswap_zero_jitter(dut):
     await reset_dut(dut, uio_in=0x00)
     src_a = """
-.xbar od_mask=0x00, uio0=L0_0, uio1=L1_0
+.xbar od_mask=0x00, uio0=L0_0, uio4=L1_0
 .lane 0
   .div 1, 0
   .cfg shift_out=LSB
@@ -997,7 +997,7 @@ done1:
   JMP done1
 """
     src_b = """
-.xbar od_mask=0x00, uio0=L0_0, uio1=L1_0
+.xbar od_mask=0x00, uio0=L0_0, uio4=L1_0
 .lane 1
   .div 1, 0
   .cfg shift_out=LSB, irq_en=1

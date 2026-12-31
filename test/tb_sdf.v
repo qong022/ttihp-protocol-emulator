@@ -52,7 +52,7 @@ module tb_sdf;
 
 `ifdef SDF_ANNOTATE
     initial begin
-        $sdf_annotate(`SDF_PATH, dut, , , `SDF_MTM);
+        $sdf_annotate(`SDF_PATH, dut);
     end
 `endif
 
