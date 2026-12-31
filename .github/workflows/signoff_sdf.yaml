@@ -60,7 +60,7 @@ jobs:
           from pathlib import Path
 
           sys.path.insert(0, str(Path.cwd()))
-          from sw.prep_icarus_sdf import patch_sg13cmos5l_stdcell_for_icarus, sanitize_sdf
+          from sw.prep_icarus_sdf import patch_sg13cmos5l_stdcell_for_icarus, patch_sram_for_icarus, sanitize_sdf
 
           gds_root = Path("/tmp/gds_logs")
           nl = Path(os.environ["NL_PATH"])
@@ -68,7 +68,13 @@ jobs:
           tb = Path("test/tb_sdf.v")
 
           patched_stdcell = Path("/tmp/sdf_clean/sg13cmos5l_stdcell_icarus.v")
-          patch_info = patch_sg13cmos5l_stdcell_for_icarus(pdk / "sg13cmos5l_stdcell.v", patched_stdcell)
+          patched_sram512 = Path("/tmp/sdf_clean/RM_IHPSG13_1P_512x16_icarus.v")
+          patched_sram256 = Path("/tmp/sdf_clean/RM_IHPSG13_1P_256x16_icarus.v")
+          patch_info = {
+              "stdcell": patch_sg13cmos5l_stdcell_for_icarus(pdk / "sg13cmos5l_stdcell.v", patched_stdcell),
+              "sram512": patch_sram_for_icarus(pdk / "RM_IHPSG13_1P_512x16_c2_bm_bist.v", patched_sram512),
+              "sram256": patch_sram_for_icarus(pdk / "RM_IHPSG13_1P_256x16_c2_bm_bist.v", patched_sram256),
+          }
 
           final_sdfs = sorted(gds_root.rglob("final/sdf/*/*.sdf"))
           print("final/sdf files:", [str(p) for p in final_sdfs])
@@ -89,13 +95,16 @@ jobs:
               "fast": sanitize_sdf(fast_raw, fast_sdf, "min"),
           }
           print("SDF sanitize stats:", json.dumps(sdf_stats, indent=2))
+          print("slow.sdf lines 1..48:")
+          for idx_l, l in enumerate(slow_sdf.read_text(encoding="utf-8").splitlines()[:48], 1):
+              print(f"  {idx_l}: {l}")
 
           common_v = [
               str(pdk / "sg13cmos5l_udp.v"),
               str(patched_stdcell),
               str(pdk / "RM_IHPSG13_1P_core_behavioral_bm_bist.v"),
-              str(pdk / "RM_IHPSG13_1P_512x16_c2_bm_bist.v"),
-              str(pdk / "RM_IHPSG13_1P_256x16_c2_bm_bist.v"),
+              str(patched_sram512),
+              str(patched_sram256),
               str(nl),
               str(tb),
           ]

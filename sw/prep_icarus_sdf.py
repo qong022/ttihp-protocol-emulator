@@ -68,6 +68,7 @@ def sanitize_sdf(src_path: Path, dst_path: Path, mode: str = "typ") -> Dict[str,
         "cells_seen": 0,
         "cells_emitted": 0,
         "iopath_kept": 0,
+        "sram_iopath_skipped": 0,
         "cond_skipped": 0,
         "interconnect_skipped": 0,
         "timingcheck_skipped": 0,
@@ -102,9 +103,13 @@ def sanitize_sdf(src_path: Path, dst_path: Path, mode: str = "typ") -> Dict[str,
         stats["interconnect_skipped"] = int(stats["interconnect_skipped"]) + cell.count("(INTERCONNECT")
 
         kept_io: List[str] = []
+        is_sram = ct_m.group(1).startswith("RM_IHPSG13_")
         for line in cell.splitlines():
             ls = line.strip()
             if ls.startswith("(IOPATH ") and "COND" not in ls:
+                if is_sram or ("[" in ls) or ("]" in ls):
+                    stats["sram_iopath_skipped"] = int(stats["sram_iopath_skipped"]) + 1
+                    continue
                 # Collapse min:typ:max to exact corner value
                 fixed = _TRIPLE_RE.sub(lambda m: _collapse_triple(m, mode), ls)
                 # Ensure Icarus-compatible simple IOPATH (no trailing extra empty parens)
@@ -145,6 +150,35 @@ def patch_sg13cmos5l_stdcell_for_icarus(src_path: Path, dst_path: Path) -> Dict[
             removed_checks += 1
         elif re.match(r"wire\s+delayed_[A-Za-z0-9_]+", ls):
             out_lines.append("        // stripped delayed wire decl: " + ls)
+        else:
+            new_ln, cnt = del_re.subn(r"\1", ln)
+            replaced_delayed += cnt
+            out_lines.append(new_ln)
+    dst_path.parent.mkdir(parents=True, exist_ok=True)
+    dst_path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+    return {
+        "timing_checks_commented": removed_checks,
+        "delayed_refs_bypassed": replaced_delayed,
+        "patched_path": str(dst_path).replace("\\", "/"),
+    }
+
+
+def patch_sram_for_icarus(src_path: Path, dst_path: Path) -> Dict[str, object]:
+    """Bypass `*_DELAY` wires driven by unsupported `$setuphold`/`$width` inside
+    IHP SRAM behavioral Verilog wrappers (TEMP copy only) so `stdcell` `specify`
+    `IOPATH` delays remain active without SRAM inputs floating at `1'bx`."""
+    txt = src_path.read_text(encoding="utf-8", errors="replace")
+    removed_checks = 0
+    replaced_delayed = 0
+    del_re = re.compile(r"\b(A_[A-Z0-9_]+)_DELAY\b")
+    out_lines: List[str] = []
+    for ln in txt.splitlines():
+        ls = ln.strip()
+        if ls.startswith(("$setuphold", "$recrem", "$width", "$period", "$recovery", "$removal")):
+            out_lines.append("        // stripped for iverilog 12: " + ls)
+            removed_checks += 1
+        elif re.match(r"wire\b.*_DELAY\b", ls):
+            out_lines.append("        // stripped _DELAY wire decl: " + ls)
         else:
             new_ln, cnt = del_re.subn(r"\1", ln)
             replaced_delayed += cnt
