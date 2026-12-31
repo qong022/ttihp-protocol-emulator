@@ -2,7 +2,7 @@ name: signoff_sdf
 
 on:
   push:
-    branches: [v4-crown]
+    branches: [main, v4-crown]
   workflow_dispatch:
 
 permissions:
