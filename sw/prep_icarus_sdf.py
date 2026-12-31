@@ -60,6 +60,23 @@ def _iter_top_blocks(text: str, start_idx: int) -> List[str]:
     return blocks
 
 
+_IOPATH_RE = re.compile(
+    r"^\(IOPATH\s+(\([^)]+\)|[^\s()]+)\s+([^\s()]+)\s+"
+    r"\(([-+]?\d*\.?\d*):([-+]?\d*\.?\d*):([-+]?\d*\.?\d*)\)"
+    r"(?:\s+\(([-+]?\d*\.?\d*):([-+]?\d*\.?\d*):([-+]?\d*\.?\d*)\))?"
+)
+
+
+def _pick_num(triple: tuple[str, str, str], mode: str) -> float:
+    idx = {"min": 0, "typ": 1, "max": 2}[mode]
+    raw = triple[idx] or triple[1] or triple[0] or triple[2] or "0"
+    return float(raw) if _NUM_RE.match(raw) else 0.0
+
+
+def _fmt_num(val: float) -> str:
+    return f"{val:.3f}"
+
+
 def sanitize_sdf(src_path: Path, dst_path: Path, mode: str = "typ") -> Dict[str, object]:
     text = src_path.read_text(encoding="utf-8", errors="replace")
     stats: Dict[str, object] = {
@@ -68,14 +85,13 @@ def sanitize_sdf(src_path: Path, dst_path: Path, mode: str = "typ") -> Dict[str,
         "cells_seen": 0,
         "cells_emitted": 0,
         "iopath_kept": 0,
+        "iopath_merged_dups": 0,
         "sram_iopath_skipped": 0,
         "cond_skipped": 0,
         "interconnect_skipped": 0,
         "timingcheck_skipped": 0,
-        "raw_error_sample": [],
     }
 
-    # Extract header metadata cleanly
     design = re.search(r'\(DESIGN\s+"([^"]+)"\)', text)
     timescale = re.search(r"\(TIMESCALE\s+([^\)]+)\)", text)
     divider = re.search(r"\(DIVIDER\s+([^\)]+)\)", text)
@@ -102,28 +118,50 @@ def sanitize_sdf(src_path: Path, dst_path: Path, mode: str = "typ") -> Dict[str,
         stats["cond_skipped"] = int(stats["cond_skipped"]) + cell.count("(COND ")
         stats["interconnect_skipped"] = int(stats["interconnect_skipped"]) + cell.count("(INTERCONNECT")
 
-        kept_io: List[str] = []
-        is_sram = ct_m.group(1).startswith("RM_IHPSG13_")
+        if ct_m.group(1).startswith("RM_IHPSG13_"):
+            stats["sram_iopath_skipped"] = int(stats["sram_iopath_skipped"]) + cell.count("(IOPATH ")
+            continue
+
+        # Parse balanced IOPATHs, deduplicating (in_pin, out_pin) conservatively
+        merged: Dict[tuple[str, str], tuple[float, float]] = {}
         for line in cell.splitlines():
             ls = line.strip()
-            if ls.startswith("(IOPATH ") and "COND" not in ls:
-                if is_sram or ("[" in ls) or ("]" in ls):
-                    stats["sram_iopath_skipped"] = int(stats["sram_iopath_skipped"]) + 1
-                    continue
-                # Collapse min:typ:max to exact corner value
-                fixed = _TRIPLE_RE.sub(lambda m: _collapse_triple(m, mode), ls)
-                # Ensure Icarus-compatible simple IOPATH (no trailing extra empty parens)
-                if fixed.endswith(")") and "::" not in fixed and "()" not in fixed:
-                    kept_io.append("    " + fixed)
-        if kept_io:
+            if not ls.startswith("(IOPATH "):
+                continue
+            if "[" in ls or "]" in ls:
+                stats["sram_iopath_skipped"] = int(stats["sram_iopath_skipped"]) + 1
+                continue
+            m = _IOPATH_RE.match(ls)
+            if not m:
+                continue
+            in_p, out_p = m.group(1), m.group(2)
+            r_val = _pick_num((m.group(3), m.group(4), m.group(5)), mode)
+            if m.group(6) is not None:
+                f_val = _pick_num((m.group(6), m.group(7), m.group(8)), mode)
+            else:
+                f_val = r_val
+            key = (in_p, out_p)
+            if key in merged:
+                stats["iopath_merged_dups"] = int(stats["iopath_merged_dups"]) + 1
+                pr, pf = merged[key]
+                if mode == "min":
+                    merged[key] = (min(pr, r_val), min(pf, f_val))
+                else:
+                    merged[key] = (max(pr, r_val), max(pf, f_val))
+            else:
+                merged[key] = (r_val, f_val)
+
+        if merged:
             stats["cells_emitted"] = int(stats["cells_emitted"]) + 1
-            stats["iopath_kept"] = int(stats["iopath_kept"]) + len(kept_io)
+            stats["iopath_kept"] = int(stats["iopath_kept"]) + len(merged)
             out_lines.append(" (CELL")
             out_lines.append(f'  (CELLTYPE "{ct_m.group(1)}")')
             out_lines.append(f"  (INSTANCE {inst})")
             out_lines.append("  (DELAY")
             out_lines.append("   (ABSOLUTE")
-            out_lines.extend(kept_io)
+            for (in_p, out_p), (rv, fv) in merged.items():
+                rs, fs = _fmt_num(rv), _fmt_num(fv)
+                out_lines.append(f"    (IOPATH {in_p} {out_p} ({rs}:{rs}:{rs}) ({fs}:{fs}:{fs}))")
             out_lines.append("   )")
             out_lines.append("  )")
             out_lines.append(" )")

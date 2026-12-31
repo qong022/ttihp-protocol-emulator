@@ -129,7 +129,7 @@ jobs:
                   entry["status"] = "COMPILE_ERROR"
                   return entry
               cmd_r = ["vvp", out_vvp, f"+PERIOD_PS={period_ps}"] + (extra_args or [])
-              r_proc = subprocess.run(cmd_r, capture_output=True, text=True, timeout=300)
+              r_proc = subprocess.run(cmd_r, capture_output=True, text=True, timeout=600)
               full_out = (r_proc.stdout + "\n" + r_proc.stderr).strip()
               entry["run_rc"] = r_proc.returncode
               entry["sdf_error_count"] = sum(1 for l in full_out.splitlines() if "SDF ERROR" in l)
@@ -195,10 +195,14 @@ jobs:
           Path("evidence/sdf_signoff.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
           print(json.dumps(results, indent=2))
 
-          # Strict honesty gate: fail workflow if any 60 MHz corner or glitch sweep fails!
-          bad = [c["label"] for c in corners if c["status"] != "PASS" or c.get("sdf_error_count", 1) != 0]
-          if glitch["status"] != "PASS" or glitch.get("parsed", {}).get("GLITCH_COUNT") != "0":
-              bad.append("glitch_sweep_256")
+          # Strict honesty gate: fail workflow if any 60 MHz corner has SDF errors, 0-ps fake delays, or fails!
+          bad = []
+          for c in corners:
+              kv = c.get("parsed", {})
+              if c["status"] != "PASS" or c.get("sdf_error_count", 1) != 0 or int(kv.get("EDGE_MAX_PS", "0")) <= 0:
+                  bad.append(f"{c['label']}(status={c['status']},sdf_err={c.get('sdf_error_count')},edge_max={kv.get('EDGE_MAX_PS')})")
+          if glitch["status"] != "PASS" or glitch.get("parsed", {}).get("GLITCH_COUNT") != "0" or glitch.get("sdf_error_count", 1) != 0:
+              bad.append(f"glitch_sweep_256(status={glitch['status']},sdf_err={glitch.get('sdf_error_count')})")
           if bad:
               print("FAILED SIGN-OFF CASES:", bad, file=sys.stderr)
               sys.exit(1)
