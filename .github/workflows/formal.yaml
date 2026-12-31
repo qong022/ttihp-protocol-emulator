@@ -32,14 +32,14 @@ jobs:
             src/crc_unit.v src/fifo.v src/lct_unit.v \
             src/reflex_crossbar.v src/sram_subsystem.v
 
-      - name: Run all 10 SymbiYosys formal suites (prove/bmc + cover)
+      - name: Run all 15 SymbiYosys formal suites (prove/bmc + cover)
         id: sby_suites
         shell: bash
         run: |
           cd formal
           make all 2>&1 | tee ../evidence/formal_sby.log
 
-      - name: Run formal/CDC mutation suite (22 mutants)
+      - name: Run formal/CDC mutation suite (30 mutants)
         if: steps.sby_suites.outcome == 'success'
         shell: bash
         run: |
@@ -50,7 +50,7 @@ jobs:
         shell: bash
         run: |
           {
-            echo "### SymbiYosys Formal Suites (10 total)"
+            echo "### SymbiYosys Formal Suites (15 total)"
             echo ""
             echo "| Suite | Status |"
             echo "| --- | --- |"
@@ -62,14 +62,14 @@ jobs:
               echo "| *(suite_results.tsv missing)* | **NOT RUN** |"
             fi
             echo ""
-            echo "### Formal / CDC Mutation Results (22 RTL+CDC mutants)"
+            echo "### Formal / CDC Mutation Results (30 RTL+CDC mutants)"
             if [ -f evidence/formal_mutants.json ]; then
               python3 -c "import json; d=json.load(open('evidence/formal_mutants.json')); print(f\"- **Killed:** \`{d.get('killed')}/{d.get('total')}\` ({d.get('kill_rate_pct', 'n/a')}%) — status: **{d.get('status')}**\")"
               echo '```json'
               cat evidence/formal_mutants.json
               echo '```'
             else
-              echo "- **SKIPPED / NOT RUN** (awaiting all 10 SBY suites passing)"
+              echo "- **SKIPPED / NOT RUN** (awaiting all 15 SBY suites passing)"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 

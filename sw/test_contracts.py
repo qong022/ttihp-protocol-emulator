@@ -64,10 +64,10 @@ def test_no_sorry_in_lean_proofs():
         assert re.search(r"\bsorry\b", code_only) is None, f"Found 'sorry' in {f}"
 
 
-def test_all_10_formal_sby_have_prove_or_bmc_and_cover():
+def test_all_15_formal_sby_have_prove_or_bmc_and_cover():
     formal_dir = REPO_ROOT / "formal"
     sbys = sorted(formal_dir.glob("*.sby"))
-    assert len(sbys) == 10
+    assert len(sbys) == 15
     for sby in sbys:
         txt = sby.read_text(encoding="utf-8")
         assert "cover" in txt, f"{sby.name} missing cover task"

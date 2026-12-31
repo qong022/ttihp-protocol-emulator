@@ -1,0 +1,28 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+bmc: depth 24
+cover: mode cover
+cover: depth 24
+
+[engines]
+smtbmc yices
+
+[script]
+read -formal formal_pdl_bounds.sv
+read -formal protocol_lane.v
+read -formal crc_unit.v
+read -formal fifo.v
+read -formal lct_unit.v
+prep -top formal_pdl_bounds
+async2sync
+
+[files]
+formal_pdl_bounds.sv
+../src/protocol_lane.v
+../src/crc_unit.v
+../src/fifo.v
+../src/lct_unit.v

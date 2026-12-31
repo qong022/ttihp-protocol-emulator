@@ -1,6 +1,6 @@
 """Formal RTL & CDC Mutation Suite (`formal/formal_mutants.py`).
 
-Injects 22 targeted RTL and CDC faults into isolated temporary copies of `src/*.v`
+Injects 30 targeted RTL and CDC faults into isolated temporary copies of `src/*.v`
 and runs SymbiYosys (`sby`) on the matching formal suite to verify every assertion
 actually catches the injected bug (non-vacuous proof check!).
 
@@ -98,6 +98,30 @@ MUTANTS: List[FormalMutant] = [
     FormalMutant("M22_lct_reset_corrupt", "lct_line", "src/lct_unit.v",
                  "tx_lut[i] <= {4'd0, i[0], i[0], 1'b0, 1'b1};",
                  "tx_lut[i] <= {4'd0, ~i[0], ~i[0], 1'b0, 1'b1};", "LCT"),
+    FormalMutant("M23_pwm_channel_swap", "pwm_deadtime", "src/pin_crossbar.v",
+                 "4'd1:    begin val_src = l0_out_val[1];  oe_src = l0_out_oe[1]; src_owner = 2'b01; end",
+                 "4'd1:    begin val_src = l0_out_val[0];  oe_src = l0_out_oe[1]; src_owner = 2'b01; end", "PWM/DeadTime"),
+    FormalMutant("M24_tape_capture_no_err", "tape_sram", "src/sram_subsystem.v",
+                 "tape_err <= 1'b1; // illegal host write in capture mode",
+                 "tape_err <= 1'b0; // mutant", "TapeSRAM"),
+    FormalMutant("M25_l1_imem_wr_while_run", "tape_sram", "src/sram_subsystem.v",
+                 "if (l1_run) begin\n                    l1_imem_err <= 1'b1;",
+                 "if (1'b0) begin\n                    l1_imem_err <= 1'b1;", "SRAM"),
+    FormalMutant("M26_tape_reserved_active", "tape_sram", "src/sram_subsystem.v",
+                 "// Reserved mode 2'b11 flags CONFIG_ERR[2]\n                        tape_active <= 1'b0;",
+                 "// Mutant: active in reserved mode\n                        tape_active <= 1'b1;", "TapeSRAM"),
+    FormalMutant("M27_wait_at_add_sub", "pdl_bounds", "src/protocol_lane.v",
+                 "next_wait_at_target = sys_timer + {10'd0, op[5:0]};",
+                 "next_wait_at_target = sys_timer - {10'd0, op[5:0]};", "Timing/WAIT_AT"),
+    FormalMutant("M28_jmp9_mask_6bit", "pdl_bounds", "src/protocol_lane.v",
+                 "OP_JMP9: begin\n                    next_pc       = op;",
+                 "OP_JMP9: begin\n                    next_pc       = {3'b000, op[5:0]};", "ISA/JMP9"),
+    FormalMutant("M29_reset_sync_single_ff", "reset_glitch", "src/pin_crossbar.v",
+                 "rst_sync2 <= rst_sync1;",
+                 "rst_sync2 <= 1'b1;", "CDC/Reset"),
+    FormalMutant("M30_owner_tape_bypass", "owner_atomic", "src/pin_crossbar.v",
+                 "if ((sel <= 4'd7 || sel == 4'd10) && (owner != src_owner)) begin",
+                 "if ((sel <= 4'd7) && (owner != src_owner)) begin", "Isolation"),
 ]
 
 

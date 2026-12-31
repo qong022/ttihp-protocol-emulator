@@ -1,0 +1,8 @@
+{
+  "name": "ws2812_grb_pulse",
+  "lane": 0,
+  "cycles_per_slot": 3,
+  "signal": [
+    { "name": "DOUT", "pin": 0, "wave": "01001101001100" }
+  ]
+}

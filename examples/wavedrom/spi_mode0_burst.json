@@ -1,0 +1,10 @@
+{
+  "name": "spi_mode0_burst",
+  "lane": 0,
+  "cycles_per_slot": 4,
+  "signal": [
+    { "name": "CS_N", "pin": 0, "wave": "10........1" },
+    { "name": "SCLK", "pin": 1, "wave": "0.101010100" },
+    { "name": "MOSI", "pin": 2, "wave": "01.0.1.0.10" }
+  ]
+}

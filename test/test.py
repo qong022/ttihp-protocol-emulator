@@ -967,3 +967,191 @@ async def test_lockstep_fuzzer_5120_cycles(dut):
         nxt_stim = fuzz_uio_stimulus(c + 1)
         dut.uio_in.value = nxt_stim
         sim.ext_uio_in = nxt_stim
+
+
+# ---------------------------------------------------------------------------
+# 17. Live Single-Lane Hot-Swap with Zero Carrier Jitter (v4-crown)
+# ---------------------------------------------------------------------------
+@cocotb.test()
+async def test_live_single_lane_hotswap_zero_jitter(dut):
+    await reset_dut(dut, uio_in=0x00)
+    src_a = """
+.xbar od_mask=0x00, uio0=L0_0, uio1=L1_0
+.lane 0
+  .div 1, 0
+  .cfg shift_out=LSB
+  SET val, 0x1, 0x0
+  SET oe,  0x1, 0x1
+lp0:
+  SET val, 0x1, 0x1 [4]
+  SET val, 0x1, 0x0 [3]
+  JMP lp0
+.lane 1
+  .div 1, 0
+  .cfg shift_out=LSB, irq_en=1
+  SET val, 0x1, 0x0
+  SET oe,  0x1, 0x1
+  SET val, 0x1, 0x1
+  IRQ set
+done1:
+  JMP done1
+"""
+    src_b = """
+.xbar od_mask=0x00, uio0=L0_0, uio1=L1_0
+.lane 1
+  .div 1, 0
+  .cfg shift_out=LSB, irq_en=1
+  SET val, 0x1, 0x0
+  SET oe,  0x1, 0x1
+  LDI X, 0x7E
+  PUSH X
+  IRQ set
+done1:
+  JMP done1
+"""
+    prog_a = assemble(src_a)
+    prog_b = assemble(src_b)
+
+    edge_cycles: List[int] = []
+    stop_mon = False
+
+    async def carrier_mon():
+        cycle = 0
+        prev_val = None
+        while not stop_mon:
+            await RisingEdge(dut.clk)
+            cycle += 1
+            oe = int(dut.uio_oe.value)
+            out = int(dut.uio_out.value)
+            if (oe & 1) == 0:
+                continue
+            cur = out & 1
+            if prev_val is not None and cur != prev_val:
+                edge_cycles.append(cycle)
+            prev_val = cur
+
+    await load_program(dut, prog_a, start_mask=0x03)
+    await ClockCycles(dut.clk, 20)
+    assert ((int(dut.uo_out.value) >> 2) & 1) == 1  # Lane 1 IRQ fired from Program A
+
+    mon = cocotb.start_soon(carrier_mon())
+    await ClockCycles(dut.clk, 40)
+
+    # Halt ONLY Lane 1 while Lane 0 keeps running uninterrupted
+    await spi_write(dut, REG_GLOBAL_CTRL, [0x01])
+    await spi_write(dut, REG_L1_IMEM_ADDR_HI, [0x00])
+    await spi_write(dut, LANE_BASE[1] + OFF_IMEM_ADDR, [0x00])
+    payload_b: List[int] = []
+    for w in prog_b.lanes[1].words:
+        payload_b.append(w & 0xFF)
+        payload_b.append((w >> 8) & 0xFF)
+    await spi_write(dut, LANE_BASE[1] + OFF_IMEM_DATA_LO, payload_b)
+    await spi_write(dut, REG_CMD_STROBE, [0x2A])  # Lane 1 only: soft_rst|irq_clr|fifo_clr
+    await spi_write(dut, REG_GLOBAL_CTRL, [0x03])
+
+    for _ in range(20):
+        await ClockCycles(dut.clk, 5)
+        if ((int(dut.uo_out.value) >> 2) & 1) == 1:
+            break
+    await ClockCycles(dut.clk, 30)
+    stop_mon = True
+    await mon
+
+    assert await spi_read(dut, LANE_BASE[1] + OFF_RX_FIFO, 1) == [0x7E]
+    assert await spi_read(dut, REG_CONFIG_ERR, 1) == [0x00]
+    assert len(edge_cycles) >= 80
+    diffs = [edge_cycles[i + 1] - edge_cycles[i] for i in range(len(edge_cycles) - 1)]
+    assert all(d == 5 for d in diffs), f"Carrier jitter detected across hot-swap: {set(diffs)}"
+
+
+# ---------------------------------------------------------------------------
+# 18. IEEE 802.3 CRC-32 FCS valid residual & 1-bit corrupt negative control
+# ---------------------------------------------------------------------------
+@cocotb.test()
+async def test_eth_fcs_crc32_and_corrupt_negative(dut):
+    prog = assemble_file(PROGRAMS_DIR / "eth_10baset_rx_fcs.asm")
+    msg = [0xA3]
+    raw = crc_init_value(6)
+    for b in msg:
+        raw = crc_step_byte(raw, b, 6)
+    fcs = (~raw) & 0xFFFFFFFF
+    valid_pkt = msg + [(fcs >> s) & 0xFF for s in (0, 8, 16, 24)]
+    corrupt_pkt = [valid_pkt[0] ^ 0x01] + valid_pkt[1:]
+
+    # Valid frame -> residual 0xDEBB20E3 (little-endian bytes)
+    await reset_dut(dut, uio_in=0x00)
+    await load_program(dut, prog, start_mask=0x02)
+    await spi_write(dut, LANE_BASE[1] + OFF_TX_FIFO, valid_pkt)
+    await ClockCycles(dut.clk, 200)
+    assert await spi_read(dut, LANE_BASE[1] + OFF_RX_FIFO, 4) == [0xE3, 0x20, 0xBB, 0xDE]
+
+    # 1-bit corrupt frame -> MUST NOT match IEEE 802.3 residual
+    await reset_dut(dut, uio_in=0x00)
+    await load_program(dut, prog, start_mask=0x02)
+    await spi_write(dut, LANE_BASE[1] + OFF_TX_FIFO, corrupt_pkt)
+    await ClockCycles(dut.clk, 200)
+    bad_res = await spi_read(dut, LANE_BASE[1] + OFF_RX_FIFO, 4)
+    assert bad_res != [0xE3, 0x20, 0xBB, 0xDE], f"Corrupt frame falsely matched: {bad_res}"
+
+
+# ---------------------------------------------------------------------------
+# 19. IEEE 1149.1 JTAG IDCODE scan + Complementary PWM Dead-Time Safety
+# ---------------------------------------------------------------------------
+@cocotb.test()
+async def test_jtag_idcode_and_pwm_deadtime(dut):
+    # Part A: Real IEEE 1149.1 TAP state machine returning 0x1BEEF123
+    await reset_dut(dut, uio_in=0x00)
+    prog_jt = assemble_file(PROGRAMS_DIR / "jtag_idcode.asm")
+    idcode = 0x1BEEF123
+    stop_tap = False
+
+    async def jtag_tap():
+        state, shift_reg, tdo, prev_tck = "RESET", 0, 0, 0
+        while not stop_tap:
+            await ClockCycles(dut.clk, 1)
+            oe, out = int(dut.uio_oe.value), int(dut.uio_out.value)
+            tck = out & 1 if (oe & 1) else 0
+            tms = (out >> 1) & 1 if (oe & 2) else 1
+            if prev_tck == 0 and tck == 1:
+                if state == "RESET":
+                    state = "RESET" if tms else "IDLE"
+                elif state == "IDLE":
+                    state = "SELECT_DR" if tms else "IDLE"
+                elif state == "SELECT_DR":
+                    state = "SELECT_IR" if tms else "CAPTURE_DR"
+                elif state == "CAPTURE_DR":
+                    shift_reg = idcode
+                    state = "EXIT1_DR" if tms else "SHIFT_DR"
+                elif state == "SHIFT_DR":
+                    shift_reg >>= 1
+                    if tms:
+                        state = "EXIT1_DR"
+            elif prev_tck == 1 and tck == 0:
+                if state == "SHIFT_DR":
+                    tdo = shift_reg & 1
+            dut.uio_in.value = tdo << 3
+            prev_tck = tck
+
+    tap = cocotb.start_soon(jtag_tap())
+    await load_program(dut, prog_jt, start_mask=0x01)
+    for _ in range(40):
+        await ClockCycles(dut.clk, 50)
+        if ((int(dut.uo_out.value) >> 1) & 1) == 1:
+            break
+    stop_tap = True
+    await tap
+    assert await spi_read(dut, LANE_BASE[0] + OFF_RX_FIFO, 4) == [0x23, 0xF1, 0xEE, 0x1B]
+
+    # Part B: Complementary PWM dead-time safety (zero H==1 && L==1 shoot-through)
+    await reset_dut(dut, uio_in=0x00)
+    prog_pwm = assemble_file(PROGRAMS_DIR / "pwm_deadtime.asm")
+    await load_program(dut, prog_pwm, start_mask=0x01)
+    seen = set()
+    for _ in range(120):
+        await ClockCycles(dut.clk, 1)
+        oe, out = int(dut.uio_oe.value), int(dut.uio_out.value)
+        if (oe & 3) == 3:
+            val = out & 3
+            assert val != 3, "PWM shoot-through (H==1 && L==1) detected!"
+            seen.add(val)
+    assert seen == {0, 1, 2}, f"Expected H/L/dead-time states {{0,1,2}}, got {seen}"

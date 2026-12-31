@@ -76,7 +76,13 @@ jobs:
               d = json.loads(sr.read_text(encoding="utf-8"))
               out = str(d.get("uart_sigrok_out", ""))
               passes = out.count("54")
-              print(f"- **`sigrok-cli` UART decoder:** status=`{d.get('status')}`, decoded_matches=`{passes}` (expected `0x54, 0x54`)")
+              pdict = d.get("protocols", {})
+              if pdict:
+                  ok_n = sum(1 for v in pdict.values() if v.get("ok"))
+                  names = ", ".join(f"{k}={'PASS' if v.get('ok') else 'FAIL'}" for k, v in pdict.items())
+                  print(f"- **`sigrok-cli` multi-protocol decoder:** `{ok_n}/{len(pdict)}` ({names}); UART matches=`{passes}`")
+              else:
+                  print(f"- **`sigrok-cli` UART decoder:** status=`{d.get('status')}`, decoded_matches=`{passes}` (expected `0x54, 0x54`)")
           else:
               print("- **`sigrok-cli`:** report missing")
 

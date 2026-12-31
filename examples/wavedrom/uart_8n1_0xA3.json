@@ -1,0 +1,8 @@
+{
+  "name": "uart_8n1_0xA3",
+  "lane": 0,
+  "cycles_per_slot": 4,
+  "signal": [
+    { "name": "TXD", "pin": 0, "wave": "101100010101" }
+  ]
+}

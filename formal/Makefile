@@ -1,4 +1,4 @@
-# Makefile for all 10 SymbiYosys formal proof & cover suites (v3-peak)
+# Makefile for all 15 SymbiYosys formal proof & cover suites (v4-crown)
 SUITES := \
 	top_wrapper \
 	chip_isolation \
@@ -9,11 +9,16 @@ SUITES := \
 	reflex_ts \
 	fifos \
 	hostport \
-	crc_equiv
+	crc_equiv \
+	pwm_deadtime \
+	tape_sram \
+	pdl_bounds \
+	reset_glitch \
+	owner_atomic
 
 .PHONY: all clean $(SUITES)
 
-# Run all 10 suites without aborting on the first failure; write per-suite status.
+# Run all 15 suites without aborting on the first failure; write per-suite status.
 all:
 	@rm -f suite_results.tsv
 	@fail=0; \

@@ -57,33 +57,46 @@ def crcBytes (mode : Nat) (bs : List UInt32) : UInt32 :=
 
 def checkVec : List UInt32 := [0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39]
 
-theorem crc8_smbus_vector : crcBytes 0 checkVec = 0xF4 := by native_decide
-theorem crc16_ccitt_vector : crcBytes 1 checkVec = 0x29B1 := by native_decide
-theorem crc15_can_vector : crcBytes 2 checkVec = 0x059E := by native_decide
-theorem crc8_maxim_vector : crcBytes 3 checkVec = 0xA1 := by native_decide
-theorem crc16_usb_vector : crcBytes 5 checkVec = 0x4B37 := by native_decide
-theorem crc32_ieee_vector : (crcBytes 6 checkVec ^^^ 0xFFFFFFFF) = 0xCBF43926 := by native_decide
+set_option maxRecDepth 16384
+
+private theorem crcBytes_unfold_0 : crcBytes 0 checkVec = 0xF4 := by decide
+theorem crc8_smbus_vector : crcBytes 0 checkVec = 0xF4 := crcBytes_unfold_0
+
+private theorem crcBytes_unfold_1 : crcBytes 1 checkVec = 0x29B1 := by decide
+theorem crc16_ccitt_vector : crcBytes 1 checkVec = 0x29B1 := crcBytes_unfold_1
+
+private theorem crcBytes_unfold_2 : crcBytes 2 checkVec = 0x059E := by decide
+theorem crc15_can_vector : crcBytes 2 checkVec = 0x059E := crcBytes_unfold_2
+
+private theorem crcBytes_unfold_3 : crcBytes 3 checkVec = 0xA1 := by decide
+theorem crc8_maxim_vector : crcBytes 3 checkVec = 0xA1 := crcBytes_unfold_3
+
+private theorem crcBytes_unfold_5 : crcBytes 5 checkVec = 0x4B37 := by decide
+theorem crc16_usb_vector : crcBytes 5 checkVec = 0x4B37 := crcBytes_unfold_5
+
+private theorem crcBytes_unfold_6 : (crcBytes 6 checkVec ^^^ 0xFFFFFFFF) = 0xCBF43926 := by decide
+theorem crc32_ieee_vector : (crcBytes 6 checkVec ^^^ 0xFFFFFFFF) = 0xCBF43926 := crcBytes_unfold_6
 
 /-- IEEE 802.3 CRC-32 residual theorem (matches src/protocol_lane.v `crc_match`). -/
 theorem crc32_ieee_residual :
     let raw := crcBytes 6 checkVec
     let fcs := raw ^^^ 0xFFFFFFFF
     let withFcs := [fcs &&& 0xFF, (fcs >>> 8) &&& 0xFF, (fcs >>> 16) &&& 0xFF, (fcs >>> 24) &&& 0xFF]
-    withFcs.foldl (fun acc b => crcStepByte 6 acc b) raw = 0xDEBB20E3 := by native_decide
+    withFcs.foldl (fun acc b => crcStepByte 6 acc b) raw = 0xDEBB20E3 := by decide
 
 /-- USB CRC-16 residual theorem (matches src/protocol_lane.v `crc_match`). -/
 theorem crc16_usb_residual :
     let raw := crcBytes 5 checkVec
     let fcs := raw ^^^ 0xFFFF
     let withFcs := [fcs &&& 0xFF, (fcs >>> 8) &&& 0xFF]
-    withFcs.foldl (fun acc b => crcStepByte 5 acc b) raw = 0xB001 := by native_decide
+    withFcs.foldl (fun acc b => crcStepByte 5 acc b) raw = 0xB001 := by decide
 
 /-- USB CRC-5 reflected residual theorem (11-bit token 0x710 => raw residual 0x06, rev(0x0C)). -/
 theorem crc5_usb_residual :
     let tok := 0x710
     let crcData := (List.range 11).foldl (fun acc i => crcStepBit 4 acc ((tok >>> i) &&& 1).toUInt32) (crcInit 4)
     let fcs := crcData ^^^ 0x1F
-    (List.range 5).foldl (fun acc i => crcStepBit 4 acc ((fcs >>> i.toUInt32) &&& 1)) crcData = 0x06 := by native_decide
+    (List.range 5).foldl (fun acc i => crcStepBit 4 acc ((fcs >>> i.toUInt32) &&& 1)) crcData = 0x06 := by decide
 
 /-- 8-bit parallel step equals 8 sequential 1-bit steps for all 7 modes by definition of foldl. -/
 theorem byte_eq_eight_bits_reflected (mode : Nat) (state byte : UInt32) (hrefl : isReflected mode = true) :

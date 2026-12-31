@@ -1,0 +1,192 @@
+name: signoff_sdf
+
+on:
+  push:
+    branches: [v4-crown]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  sdf_and_equiv:
+    runs-on: ubuntu-26.04
+    env:
+      PDK_SHA: e73adb4045731ddec21634146d536380057f6a26
+      FROZEN_GDS_RUN_ID: "52909192744"
+      EXPECTED_NL_SHA256: "8f9623e87963f85e18b56f62486cbcfd0246a10159c802dfaf001cbb697ed726"
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v7
+
+      - name: Install iverilog, yosys, curl, unzip
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y iverilog yosys curl unzip
+
+      - name: Fetch pinned IHP SG13CMOS5L stdcell & SRAM Verilog models
+        shell: bash
+        run: |
+          mkdir -p /tmp/pdk_sim
+          BASE="https://raw.githubusercontent.com/IHP-GmbH/IHP-Open-PDK/${PDK_SHA}"
+          curl -fsSL "${BASE}/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_udp.v" -o /tmp/pdk_sim/sg13cmos5l_udp.v
+          curl -fsSL "${BASE}/ihp-sg13cmos5l/libs.ref/sg13cmos5l_stdcell/verilog/sg13cmos5l_stdcell.v" -o /tmp/pdk_sim/sg13cmos5l_stdcell.v
+          for f in RM_IHPSG13_1P_core_behavioral_bm_bist.v RM_IHPSG13_1P_512x16_c2_bm_bist.v RM_IHPSG13_1P_256x16_c2_bm_bist.v; do
+            curl -fsSL "${BASE}/ihp-sg13g2/libs.ref/sg13g2_sram/verilog/${f}" -o "/tmp/pdk_sim/${f}"
+          done
+          ls -la /tmp/pdk_sim
+
+      - name: Download v3-rtl-freeze GDS_logs artifact (63c1079)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          mkdir -p /tmp/gds_logs
+          gh run download "${FROZEN_GDS_RUN_ID}" -n GDS_logs -D /tmp/gds_logs
+          NL_PATH=$(find /tmp/gds_logs -name "tt_um_sajitgazula_protocol_emu.nl.v" | head -n 1)
+          echo "NL_PATH=${NL_PATH}" >> "$GITHUB_ENV"
+          find /tmp/gds_logs -name "*.sdf" | sort
+          ACTUAL_SHA=$(sha256sum "${NL_PATH}" | awk '{print $1}')
+          echo "NL SHA256: ${ACTUAL_SHA}"
+          test "${ACTUAL_SHA}" = "${EXPECTED_NL_SHA256}"
+
+      - name: Run 3-PVT SDF sim, 100 MHz overspeed control, and 256-phase reset glitch sweep
+        shell: bash
+        run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          from pathlib import Path
+
+          gds_root = Path("/tmp/gds_logs")
+          nl = Path(os.environ["NL_PATH"])
+          pdk = Path("/tmp/pdk_sim")
+          tb = Path("test/tb_sdf.v")
+          common_v = [
+              str(pdk / "sg13cmos5l_udp.v"),
+              str(pdk / "sg13cmos5l_stdcell.v"),
+              str(pdk / "RM_IHPSG13_1P_core_behavioral_bm_bist.v"),
+              str(pdk / "RM_IHPSG13_1P_512x16_c2_bm_bist.v"),
+              str(pdk / "RM_IHPSG13_1P_256x16_c2_bm_bist.v"),
+              str(nl),
+              str(tb),
+          ]
+
+          sdfs = {p.name: p for p in gds_root.rglob("*.sdf")}
+          print("Found SDF files:", sorted(sdfs.keys()))
+
+          def run_case(label, sdf_path, mtm, period_ps, extra_args=None):
+              out_vvp = f"/tmp/{label}.vvp"
+              cmd_c = [
+                  "iverilog", "-g2005", "-gspecify", "-DSIM", "-DGL_TEST",
+                  "-DSDF_ANNOTATE",
+                  f'-DSDF_PATH="{sdf_path}"',
+                  f'-DSDF_MTM="{mtm}"',
+                  "-o", out_vvp,
+              ] + common_v
+              c_proc = subprocess.run(cmd_c, capture_output=True, text=True, timeout=120)
+              entry = {
+                  "label": label,
+                  "sdf": sdf_path.name,
+                  "mtm": mtm,
+                  "period_ps": period_ps,
+                  "compile_rc": c_proc.returncode,
+                  "compile_warnings": (c_proc.stdout + c_proc.stderr).strip()[:1200],
+              }
+              if c_proc.returncode != 0:
+                  entry["status"] = "COMPILE_ERROR"
+                  return entry
+              cmd_r = ["vvp", out_vvp, f"+PERIOD_PS={period_ps}"] + (extra_args or [])
+              r_proc = subprocess.run(cmd_r, capture_output=True, text=True, timeout=300)
+              full_out = (r_proc.stdout + "\n" + r_proc.stderr).strip()
+              entry["run_rc"] = r_proc.returncode
+              entry["output_tail"] = full_out[-1500:]
+              entry["sdf_warnings"] = [l for l in full_out.splitlines() if "sdf" in l.lower() or "warning" in l.lower()][:20]
+              kv = {}
+              for tok in re.findall(r"([A-Z0-9_]+)=([A-Za-z0-9_]+)", full_out):
+                  kv[tok[0]] = tok[1]
+              entry["parsed"] = kv
+              entry["status"] = kv.get("RESULT", "UNKNOWN") if r_proc.returncode == 0 else "SIM_ERROR"
+              return entry
+
+          slow_sdf = next(p for n, p in sdfs.items() if "nom_slow" in n)
+          typ_sdf  = next(p for n, p in sdfs.items() if "nom_typ" in n)
+          fast_sdf = next(p for n, p in sdfs.items() if "nom_fast" in n)
+
+          results = {
+              "frozen_gds_run_id": os.environ["FROZEN_GDS_RUN_ID"],
+              "nl_sha256": os.environ["EXPECTED_NL_SHA256"],
+              "note": "Post-route SDF compiled WITHOUT -DFUNCTIONAL so specify blocks remain active. Digital-only gate-level simulation with behavioral SRAM models.",
+              "corners": [
+                  run_case("nom_slow_60mhz", slow_sdf, "MAXIMUM", 16666),
+                  run_case("nom_typ_60mhz",  typ_sdf,  "TYPICAL", 16666),
+                  run_case("nom_fast_60mhz", fast_sdf, "MINIMUM", 16666),
+              ],
+              "overspeed_100mhz_neg_control": run_case("nom_slow_100mhz", slow_sdf, "MAXIMUM", 10000),
+              "reset_glitch_sweep_256": run_case("glitch_sweep_256", typ_sdf, "TYPICAL", 16666, ["+GLITCH_SWEEP=1"]),
+          }
+
+          # Submodule Yosys structural & logic equivalence sanity check (fast, honest scope)
+          eq_script = """
+          read_verilog src/crc_unit.v
+          prep -top crc_unit
+          design -stash gold
+          read_verilog -sv src/crc_unit.v
+          prep -top crc_unit
+          opt -full
+          design -stash gate
+          design -copy-from gold -as gold crc_unit
+          design -copy-from gate -as gate crc_unit
+          equiv_make gold gate equiv
+          equiv_simple -undef equiv
+          equiv_status -assert equiv
+          """
+          eq_proc = subprocess.run(["yosys", "-q", "-p", eq_script], capture_output=True, text=True, timeout=120)
+          nl_txt = nl.read_text(encoding="utf-8", errors="replace")
+          macro_counts = {
+              "RM_IHPSG13_1P_512x16_c2_bm_bist": nl_txt.count("RM_IHPSG13_1P_512x16_c2_bm_bist "),
+              "RM_IHPSG13_1P_256x16_c2_bm_bist": nl_txt.count("RM_IHPSG13_1P_256x16_c2_bm_bist "),
+          }
+          results["netlist_checks"] = {
+              "nl_top_module_present": "module tt_um_sajitgazula_protocol_emu" in nl_txt,
+              "nl_macro_instances": macro_counts,
+              "crc_unit_yosys_self_opt_equiv_rc": eq_proc.returncode,
+              "scope_note": "Full-chip 28k-cell+SRAM formal LEC is not run in this job; checks extracted netlist SHA-256, macro instances, and crc_unit Yosys opt-equivalence.",
+          }
+
+          Path("evidence/sdf_signoff.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(results, indent=2))
+          PY
+
+      - name: Publish SDF signoff summary
+        if: always()
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          from pathlib import Path
+          p = Path("evidence/sdf_signoff.json")
+          print("### Post-Route 3-PVT SDF & 256-Phase Reset Glitch Sweep")
+          if not p.exists():
+              print("- `evidence/sdf_signoff.json` missing")
+              raise SystemExit(0)
+          d = json.loads(p.read_text(encoding="utf-8"))
+          print(f"- **Frozen netlist:** `run {d['frozen_gds_run_id']}` SHA-256 `{d['nl_sha256'][:16]}...`")
+          print("\n| Case | Period (ps) | Status | RX | Edge min/max (ps) | Skew max (ps) |")
+          print("| --- | --- | --- | --- | --- | --- |")
+          for c in d["corners"] + [d["overspeed_100mhz_neg_control"]]:
+              kv = c.get("parsed", {})
+              print(f"| `{c['label']}` | `{c['period_ps']}` | **{c['status']}** | `{kv.get('RX_BYTE','-')}` | `{kv.get('EDGE_MIN_PS','-')}/{kv.get('EDGE_MAX_PS','-')}` | `{kv.get('SKEW_MAX_PS','-')}` |")
+          g = d["reset_glitch_sweep_256"]
+          gkv = g.get("parsed", {})
+          print(f"\n- **256-phase reset OD glitch sweep:** status=**{g['status']}**, glitches=`{gkv.get('GLITCH_COUNT','-')}/256`")
+          PY
+
+      - name: Upload SDF signoff evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sdf_signoff_evidence
+          path: evidence/sdf_signoff.json

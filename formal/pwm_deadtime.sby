@@ -1,0 +1,22 @@
+[tasks]
+bmc
+cover
+
+[options]
+bmc: mode bmc
+bmc: depth 12
+cover: mode cover
+cover: depth 16
+
+[engines]
+smtbmc yices
+
+[script]
+read -formal formal_pwm_deadtime.sv
+read -formal pin_crossbar.v
+prep -top formal_pwm_deadtime
+async2sync
+
+[files]
+formal_pwm_deadtime.sv
+../src/pin_crossbar.v

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>Protocol Synthesis Engine v3-peak — Signal Lab</title>
+<title>Protocol Synthesis Engine v4-crown — Signal Lab</title>
 <style>
   :root {
     --bg: #07080D;
@@ -79,13 +79,13 @@
       <line x1="24" y1="29" x2="24" y2="33" stroke="#8B5CF6" stroke-width="2"/>
     </svg>
     <div>
-      <h1>Protocol Synthesis Engine <span class="mono" style="color:var(--cyan)">v3-peak</span></h1>
-      <div class="sub">Tiny Tapeout IHP SG13CMOS5L &middot; 8&times;4 tiles &middot; 60 MHz &middot; 2.5 KB Foundry SRAM &middot; Signal Lab</div>
+      <h1>Protocol Synthesis Engine <span class="mono" style="color:var(--cyan)">v4-crown</span></h1>
+      <div class="sub">Tiny Tapeout IHP SG13CMOS5L &middot; 8&times;4 tiles &middot; 60 MHz &middot; 2.5 KB Foundry SRAM &middot; 100 Protocols &middot; Signal Lab</div>
     </div>
   </div>
   <div class="tabs">
     <a class="btn" href="studio.html">Open Offline Studio</a>
-    <a class="btn" href="https://github.com/qong022/ttihp-protocol-emulator/tree/v3-peak" target="_blank" rel="noopener">GitHub Repo</a>
+    <a class="btn" href="https://github.com/qong022/ttihp-protocol-emulator/tree/v4-crown" target="_blank" rel="noopener">GitHub Repo</a>
   </div>
 </header>
 
@@ -100,6 +100,7 @@
       <button class="active" onclick="selectTrace('eth', this)">10BASE-T Valid vs Corrupt FCS</button>
       <button onclick="selectTrace('usb', this)">USB-LS TX+RX &amp; Dropped ACK</button>
       <button onclick="selectTrace('reflex', this)">Reflex Dual-Lane Bridge Overlap</button>
+      <button onclick="selectTrace('tapeteach', this)">Tape-Teach Live Hot-Swap (0-jitter)</button>
     </div>
     <canvas id="waveCanvas" width="1100" height="210"></canvas>
     <div id="traceNote" class="sub mono" style="margin-top:8px"></div>
@@ -166,6 +167,15 @@ const TRACES = {
       { label: "L0 CRC_OK",   color: "#10B981", data: [0,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0,0,0,0,0,0,0,0,0] },
       { label: "L1 REFLEX",   color: "#8B5CF6", data: [0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,0,0,0,0,0,0,0,0,0] },
       { label: "TAPE CAPT",   color: "#F59E0B", data: [0,0,0,0,0,0,0,0,0,0,0,1,1,1,1,1,1,1,1,0,0,0,0,0] }
+    ]
+  },
+  tapeteach: {
+    note: "Tape-Teach (seed 879826646236892377): 47 RLE words captured in 256x16 Tape SRAM -> blind inference -> pdlcc PROVED_WCET_OK -> live L1 hot-swap while L0 carrier holds 0 cycles jitter (ACK 18==18 cyc; corrupt silent).",
+    rows: [
+      { label: "L0 Carrier",  color: "#06B6D4", data: [1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0,1,0] },
+      { label: "L1 Swap/Run", color: "#8B5CF6", data: [1,1,0,1,0,0,0,0,0,0,0,0,1,0,1,1,0,0,1,1,0,1,0,0] },
+      { label: "SPI Reload",  color: "#F59E0B", data: [0,0,0,0,0,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0] },
+      { label: "Valid ACK",   color: "#10B981", data: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,1,1,0,0,0,0] }
     ]
   }
 };
