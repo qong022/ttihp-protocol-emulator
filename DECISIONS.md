@@ -112,3 +112,17 @@ Last updated: `2026-12-28T14:17:00+05:30`
 - **D017 configuration (`src/config.json`):**
   - Lock optimal **`PL_TARGET_DENSITY_PCT: 50`**, **`GPL_CELL_PADDING: 2`**, **`DPL_CELL_PADDING: 2`**, **default fanout** (removes `+703` buffers inserted by `MAX_FANOUT_CONSTRAINT=16`!), **`GRT_ADJUSTMENT: 0.05`**, **`GRT_OVERFLOW_ITERS: 100`**, **`DRT_OPT_ITERS: 32`**.
   - Set **`GRT_ALLOW_CONGESTION: 1`** matching Tiny Tapeout's official `TinyTapeout/ttihp-cmos5l-sram-example/src/config.json` so OpenROAD `TritonRoute` (`DRT`) proceeds to resolve the tiny remaining coarse GCell estimates on the `30%`-used single-column floorplan (with `sw/test_contracts.py` restored to `PL_TARGET_DENSITY_PCT <= 50` and `GRT_ALLOW_CONGESTION in (0, 1)`).
+
+## D018 — `a5a7d68` DRT `.drc` Root Cause (100% of 1,978 Shorts = 34 Nets Crossing SRAMs!)
+- **Exact raw evidence from `a5a7d68` (`52774003681`, `v3_signoff_evidence` + HTTP Range `.drc`):**
+  - Ran cleanly all the way through step `58-openroad-irdropreport` (incl. `56-openroad-rcx` SPEF & `57-openroad-stapostpnr` 3-corner SDFs!).
+  - **`45-openroad-detailedrouting`:** `Metal1 = 0`, `Metal2 = 0`, `Metal3 = 0`, **`Metal4 = 1,978`** (`1,940` Shorts + `38` Spacing) — **100.00% inside `X = [1352.16 .. 1588.96]`** (the exact width of the 3 SRAM macros!).
+  - **Cause:** Only **`34` unique signal nets** (e.g., `net:_05964_`) routed horizontally on `Metal4` straight across `u_sram_l0`/`u_sram_tape`/`u_sram_l1` (`x = 1352.16 → 1588.96`) to reach stdcells trapped in the `132.32 µm` empty strip behind the SRAMs (`x = 1589 .. 1721`)! Post-antenna DRT (`46`) ballooned the same column to `4,771` `Metal4` violations (`X = [1351.58 .. 1588.96]`).
+  - **3-corner post-PnR OpenSTA (`57-openroad-stapostpnr`, 60 MHz / `16.67 ns`):**
+    - `nom_typ_1p20V_25C`: setup WS **`+3.885 ns`** (`WNS=0`), hold WS **`+0.119 ns`** (`WNS=0`).
+    - `nom_fast_1p32V_m40C`: setup WS **`+7.232 ns`** (`WNS=0`), hold WS **`-0.0055 ns`** (5.5 ps).
+    - `nom_slow_1p08V_125C`: setup WS `-1.652 ns` (`in-reg ui_in[5]` against 3.33 ns fallback delay; worst `reg-reg` **`-0.420 ns` ≈ `58.5 MHz`**), hold WS **`+0.308 ns`** (`WNS=0`).
+    - Typical total power (`nom_slow` report): `10.64 mW` (`63.9%` seq, `33.7%` clk, `1.6%` comb, `0.8%` SRAM macro).
+- **D018 surgical fix (`src/config.json`):**
+  - Move `u_sram_l0`, `u_sram_tape`, `u_sram_l1` flush against the right core edge: `x = 1352.16` → **`1474.56`** (`(1474.56 - 2.88) / 0.48 = 3066.0` exact `CoreSite`; right edge `1711.36 <= 1721.28`; `9.92 µm < 12 µm` halo → **`0.00 µm` placeable strip behind SRAMs!** Opens `+122.4 µm` highway to `1471.68 µm` = `85.6%` of core width). `odb_stripes.py` maps crossing tile stripes `k=33..37` onto the SRAM's own columns, leaving `k=38` (`1717.51`) `6.15 µm` clear.
+  - Bump `GRT_RESIZER_HOLD_SLACK_MARGIN`: `0.05` → **`0.08`** to clear the `-5.5 ps` fast-corner hold violation.

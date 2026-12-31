@@ -5,7 +5,7 @@
   "GPL_CELL_PADDING": 2,
   "DPL_CELL_PADDING": 2,
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.0,
-  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
+  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.08,
   "RUN_LINTER": 1,
   "LINTER_INCLUDE_PDK_MODELS": 1,
   "CLOCK_PORT": "clk",
@@ -38,11 +38,11 @@
       },
       "instances": {
         "u_sram_l0": {
-          "location": [1352.16, 11.34],
+          "location": [1474.56, 11.34],
           "orientation": "FS"
         },
         "u_sram_l1": {
-          "location": [1352.16, 502.74],
+          "location": [1474.56, 502.74],
           "orientation": "N"
         }
       }
@@ -67,7 +67,7 @@
       },
       "instances": {
         "u_sram_tape": {
-          "location": [1352.16, 291.06],
+          "location": [1474.56, 291.06],
           "orientation": "N"
         }
       }
