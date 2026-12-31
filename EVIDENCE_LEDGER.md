@@ -78,3 +78,24 @@ Epistemic notice: This ASIC is **unfabricated**. Every number below is copied ve
 - `gl_test`: **`17/17 PASS`** (after `JMP 0` preload in `test_spi_loader_chip_id_and_regs`)
 - `sigrok-cli 0.7.2`: `uart_tx.csv` exact `6.000 MHz` decode (`0x54, 0x54`)
 - `sw/audit_gds.py`: real-GDS `PASS` (after `x=1474.56`, escaped DEF `\!` / wildcard `*`, `.pnl.v`, and `Metal4` stripe overlap checks)
+
+## Verified CI Evidence on `v3-rtl-freeze` (`63c1079`) — All 6 Workflows / 9 Jobs GREEN
+- `gds` (`52909192744`): `job=gds` `success`, `job=gl_test` **`17/17 PASS`**, `job=viewer` `success`, `job=precheck` **`10/10` ✅**; `v3_signoff_evidence` (`18311921265`): `audit_gds.py` **`PASS`** (`28/28/28` `Metal4` stripes, `3/3` neg controls caught).
+- `test` (`52909192594`): `142 passed`, `cocotb 17/17`, `12/12` RTL mutants, `sigrok-cli 0.7.2` `"uart-1: 54\nuart-1: 54"`.
+- `formal` (`52909192808`): `10/10` SBY, `22/22` mutants; `lean` (`52909192716`), `docs` (`52909192831`), `pages` (`52909192771`): all `success`.
+- Determinism vs `00a0e96`: `final/def` (`889e574fad0596a2...`), `final/nl` (`8f9623e87963f85e...`), `final/pnl` (`f24749256edcbbaa...`) byte-identical; `63c1079` `final/gds` SHA-256 `4bb2473fe5ff28fcfb269a80e049c7280d5322580c07c5db7d5cd47da52e6b70`.
+
+## Verified CI Evidence on `v4-crown` (`351fafb` — Zero RTL Edits From `63c1079`)
+- **`test` (`52980005433`):** `completed/success` — **`203 passed in 11.89s`**, **`cocotb 20/20 PASS`**, **`12/12 (100.0%)` RTL mutants** (`evidence/rtl_mutants.json`), **`sigrok-cli 4/4 PASS`** (`uart`: `54, 54`; `spi`: `A5, 3C`; `i2c`: `Start/Write/Address write: 50`; `onewire_link`: `Reset/0,0,1,1...`, `Presence: false`).
+- **`formal` (`52980005490`):** `completed/success` — **`15/15` SBY suites PASS**, **`30/30 (100.0%)` formal/CDC mutants killed** (`evidence/formal_mutants.json`).
+- **`lean` (`52980005578`):** `completed/success` — zero `sorry`, **zero custom axioms** (`Lean.ofReduceBool`/`Lean.trustCompiler` absent; `evidence/lean_build.log`).
+- **`signoff_sdf` (`52980005467`):** `completed/success` — **`56,575` unique stdcell `IOPATH` arcs / `27,797` cells**, **`0` SDF ERRORs** (`evidence/sdf_signoff.json`; Icarus 12 wire/check skips counted verbatim):
+  - `nom_slow_60mhz` (`16,666 ps`): **`PASS`**, `CHIP_ID=0xA6`, `MAGIC=50453300`, `RX_BYTE=0x5A`, `CFG_ERR=0x00`, `EDGE=1260/1260 ps`
+  - `nom_typ_60mhz` (`16,666 ps`): **`PASS`**, `EDGE=790/800 ps`
+  - `nom_fast_60mhz` (`16,666 ps`): **`PASS`**, `EDGE=510/510 ps`
+  - `nom_slow_100mhz` (`10,000 ps`, overspeed neg): **`FAIL` caught** (`CHIP_ID=0xA4`, `CFG_ERR=0x01`)
+  - `glitch_sweep_256` (`16,666 ps`, `typ` SDF): **`PASS`**, **`0/256` OD glitches**
+  - `crc_unit_yosys_synth_equiv_rc`: `0`; `nl_macro_instances`: `2× 512x16 + 1× 256x16`.
+- **`docs` (`52980005479`), `pages` (`52980005410`):** `completed/success`.
+- **`gds` (`52980005463`):** `completed/success` — `job=gds` `success`, `job=precheck` `success`, `job=viewer` `success`, `job=gl_test` **`TESTS=20 PASS=20 FAIL=0 SKIP=0`**; `audit_gds.py`: **`PASS`**, `clean_errors: []`, `stripes: {l0: 28, l1: 28, tape: 28}`; `stdcells=28177`, `route_drc=0`, `lvs=0`. **3-run determinism (`00a0e96` == `63c1079` == `351fafb`):** `final/def` `889e574fad0596a2...`, `final/nl` `8f9623e87963f85e...`, `final/pnl` `f24749256edcbbaa...` byte-identical (`final/gds` `7a5676e100d91ceec74b593f9056087c1938af9b6bec5526a63a6477a966ac26`).
+- **Annotated freeze tag:** `v4-crown-freeze` → `351fafb8e178eb1e6ab74be09b969159ede5c833`.

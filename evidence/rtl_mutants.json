@@ -1,6 +1,80 @@
 {
-  "status": "PENDING_CI_RUN",
-  "reason": "iverilog or make not installed locally",
-  "killed": null,
-  "total": 12
+  "suite": "rtl_verilog_cocotb",
+  "killed": 12,
+  "total": 12,
+  "kill_rate_pct": 100.0,
+  "results": [
+    {
+      "id": "R01_chip_id_wrong",
+      "status": "KILLED",
+      "test": "test_spi_loader_chip_id_and_regs",
+      "rc": 2
+    },
+    {
+      "id": "R02_crc15_can_poly",
+      "status": "KILLED",
+      "test": "test_can_frame_hw_crc15",
+      "rc": 2
+    },
+    {
+      "id": "R03_crc16_usb_poly",
+      "status": "KILLED",
+      "test": "test_usb_ls_tx_bitstuff_crc16",
+      "rc": 2
+    },
+    {
+      "id": "R04_od_drives_high",
+      "status": "KILLED",
+      "test": "test_i2c_400khz_controller",
+      "rc": 2
+    },
+    {
+      "id": "R05_od_oe_invert",
+      "status": "KILLED",
+      "test": "test_i2c_400khz_controller",
+      "rc": 2
+    },
+    {
+      "id": "R06_imem_wr_while_run",
+      "status": "KILLED",
+      "test": "test_spi_loader_chip_id_and_regs",
+      "rc": 2
+    },
+    {
+      "id": "R07_tape_rd_pipe_short",
+      "status": "KILLED",
+      "test": "test_spi_loader_chip_id_and_regs",
+      "rc": 2
+    },
+    {
+      "id": "R08_jmp_xdec_no_dec",
+      "status": "KILLED",
+      "test": "test_uart_115200_loopback",
+      "rc": 2
+    },
+    {
+      "id": "R09_nrzi_stuff_at_5",
+      "status": "KILLED",
+      "test": "test_usb_ls_tx_bitstuff_crc16",
+      "rc": 2
+    },
+    {
+      "id": "R10_frac_div_no_carry",
+      "status": "KILLED",
+      "test": "test_uart_back_to_back_12_bytes",
+      "rc": 2
+    },
+    {
+      "id": "R11_manch_tx_inv",
+      "status": "KILLED",
+      "test": "test_eth_10baset_tx",
+      "rc": 2
+    },
+    {
+      "id": "R12_fifo_full_off_by_one",
+      "status": "KILLED",
+      "test": "test_uart_back_to_back_12_bytes",
+      "rc": 2
+    }
+  ]
 }

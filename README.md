@@ -6,7 +6,7 @@
 
 **Tiny Tapeout IHP SG13CMOS5L · `8×4` tiles (`1724.16 × 710.64 µm`) · `60 MHz` 3-Corner Closed · `2.5 KB` Foundry SRAM · `100` `.asm` + `6` `.pdl` Protocols · Zero-Custom-Axiom Lean 4.16.0 Proofs · `Tape-Teach` + `Wave2Lane`**
 
-- **Immutable release history:** `main` / `v2-submitted` (`6fcb0f4`) · `v3-peak` / `v3-rtl-freeze` (`63c1079`, **all 6 CI workflows / 9 jobs GREEN**) · **`v4-crown` (active — zero RTL edits from `63c1079`!)**
+- **Immutable release history:** `main` / `v2-submitted` (`6fcb0f4`) · `v3-peak` / `v3-rtl-freeze` (`63c1079`, **all 6 CI workflows / 9 jobs GREEN**) · **`v4-crown-freeze` (`351fafb`: ALL 7 CI workflows / 10 jobs GREEN; zero RTL edits from `63c1079`!)**
 - **Interactive Signal Lab & Zero-Network Offline Studio:** [`web/index.html`](web/index.html) · [`web/studio.html`](web/studio.html) (`Wave2Lane`, `Tape-Teach` trace, `@budget` checker, clickable SRAM die map)
 - **One-command judge replay (`<1s`):** `make judge-demo` (or `python sw/judge_demo.py`)
 
@@ -20,10 +20,10 @@
 | Foundry SRAM Macros | **`2.5 KB`** (`2×512×16 + 1×256×16`) | `3 KB` (`3×256×32`) | `4 KB` (`2×512×32`) | SRAM | — |
 | Protocols / Firmwares | **`100` `.asm` + `6` `.pdl`** ([protocols.md](docs/protocols.md)) | `96` | SoC + FSM | Core suite | Multi-core |
 | Lean 4 Proofs & Axioms | **Zero `sorry`, ZERO custom axioms** (no `native_decide`!) | `288` theorems | — | — | `167` (zero custom) |
-| Formal Proofs (SBY) | **`15` suites + `30` formal/CDC mutants** *(10/10, 22/22 verified on `63c1079`)* | `35` tasks | — | SBY | `50` SMT + `27` PDR |
+| Formal Proofs (SBY) | **`15/15 PASS` + `30/30 (100.0%)` mutants killed** | `35` tasks | — | SBY | `50` SMT + `27` PDR |
 | Blind Capture→Synthesize | **`Tape-Teach`** (RLE SRAM → `.pdl` → `0`-jitter hot-swap) | Pulse-Teach | — | — | — |
 | WaveDrom → Firmware | **`Wave2Lane`** (CLI + browser IDE, round-trip verified) | — | Verilog FSM | — | — |
-| Real Silicon Signoff | **`0` Route DRC, `0` LVS, `0` KLayout DRC, `10/10` precheck, `17/17` GLS** | 3-PVT SDF | Local build | FPGA/SBY | SDF + equiv |
+| Real Silicon Signoff | **`0` Route DRC, `0` LVS, `0` KLayout DRC, `10/10` precheck, `3-PVT IOPATH-SDF` + `100 MHz` neg + `0/256` glitches** | 3-PVT SDF | Local build | FPGA/SBY | SDF + equiv |
 
 *(Public competitor figures cite only publicly observed repo facts as of `2026-12-31` and are not modified here.)*
 
@@ -34,21 +34,21 @@
 | Metric | Value | Source |
 | --- | --- | --- |
 | Frozen RTL (`src/`) | **Identical byte-for-byte to `v3-rtl-freeze` (`63c1079`)** | `git diff v3-rtl-freeze -- src/` |
-| Local `pytest` suite | **`203 passed in 19.43s`** (`0` failed, `0` skipped) | `python -m pytest -v` |
-| `cocotb` RTL + `gl_test` | `63c1079`: **`17/17` RTL & `17/17` `gl_test` PASS** (`v4`: `20` tests w/ live hot-swap, CRC-32 FCS neg, JTAG/PWM — `PENDING_CI_RUN`) | CI `test` `52909192594` / `gds` `52909192744` |
-| `sigrok-cli 0.7.2` decoder | `63c1079`: **`"uart-1: 54\nuart-1: 54"`** (`rc=0`, `stderr=""`); `v4` expands to 4 protocols (`uart`, `spi`, `i2c`, `onewire_link` — `PENDING_CI_RUN`) | [sw/sigrok_decode.py](sw/sigrok_decode.py) |
-| **Lean 4.16.0 proofs** | **Exit `0`, zero `sorry`, ZERO `Lean.ofReduceBool` / `Lean.trustCompiler`** (`ResetSafety`, `DeadlineCert`, `CrcAlgebra`, `LctBijection`, `IsaTiming` all 65,536 words, `GeneratedCerts` 7 certs) | [evidence/lean_build.log](evidence/lean_build.log) |
-| **SymbiYosys Formal** | `63c1079`: **`10/10 PASS`, `22/22 (100.0%) KILLED`**; `v4`: **`15` suites + `30` mutants** (`PENDING_CI_RUN`) | `.github/workflows/formal.yaml` |
-| **Real-Verilog RTL Mutants** | **`12/12 (100.0%) KILLED`** (`R01`–`R12` vs `cocotb`) | CI `test` `52909192594` |
-| **Golden-Model Mutants** | **`40/40 (100.0%) KILLED`** (`sw/sim.py`) | [evidence/golden_mutants.json](evidence/golden_mutants.json) |
+| Local / CI `pytest` suite | **`203 passed`** (`11.89s` CI / `19.43s` local; `0` failed, `0` skipped) | CI `test` `52980005433` |
+| `cocotb` RTL + `gl_test` | **`20/20` RTL & `20/20` `gl_test` PASS** (`0` fail, `0` skip, live 0-jitter hot-swap + CRC-32 FCS neg + IEEE 1149.1 JTAG/PWM) | CI `test` `52980005433` / `gds` `52980005463` |
+| `sigrok-cli 0.7.2` decoder | **`4/4 PASS`** (`uart`: `54, 54`; `spi`: `A5, 3C`; `i2c`: `Start/Write/0x50`; `onewire_link`: `Reset/0,0,1,1...` — note `Presence: false`) | [sw/sigrok_decode.py](sw/sigrok_decode.py) / CI `52980005433` |
+| **Lean 4.16.0 proofs** | **Exit `0`, zero `sorry`, ZERO `Lean.ofReduceBool` / `Lean.trustCompiler`** (`ResetSafety`, `DeadlineCert`, `CrcAlgebra`, `LctBijection`, `IsaTiming` all 65,536 words, `GeneratedCerts` 7 certs) | [evidence/lean_build.log](evidence/lean_build.log) / CI `52980005578` |
+| **SymbiYosys Formal** | **`15/15 PASS`, `30/30 (100.0%) KILLED`** | [evidence/formal_mutants.json](evidence/formal_mutants.json) / CI `52980005490` |
+| **Real-Verilog RTL Mutants** | **`12/12 (100.0%) KILLED`** (`R01`–`R12` vs `cocotb`) | [evidence/rtl_mutants.json](evidence/rtl_mutants.json) / CI `52980005433` |
+| **Golden-Model Mutants** | **`40/40 (100.0%) KILLED`** (`sw/sim.py` — **`82/82` total mutants killed!**) | [evidence/golden_mutants.json](evidence/golden_mutants.json) |
 | **100k-Cycle Lockstep Fuzz** | **`100,000` cycles OK** (`34,699`/`39,421` insts, `4,475` `uio` toggles) | [evidence/fuzz_100k.json](evidence/fuzz_100k.json) |
 | **`Tape-Teach` Blind Synthesis** | Seed `879826646236892377`: `47` RLE words → `PROVED_WCET_OK` → ACK `18==18` cyc, corrupt silent, **`l0_max_jitter = 0` cyc** | [evidence/tape_teach_demo.json](evidence/tape_teach_demo.json) |
 | **Exhaustive `LCT` Proofs** | **`8/8 PROVED`** (`nrz`, `usb_ls_nrzi_stuff`, `can_stuff`, `can_alt_stuff`, `hdlc`, `manchester`, `diff_manchester`, `biphase_mark`) | [evidence/lct_proofs.json](evidence/lct_proofs.json) |
 | **Analytical Shmoo Sweep** | **`775` pts** (`uart` 92.0%, `spi`/`i2c`/`manchester` 100.0%) | [evidence/margin_shmoo.json](evidence/margin_shmoo.json) |
 | **`sw/pdlcc.py` Compiler** | **`6/6` `.pdl` compiled, `10/10` rejections `E101`–`E110`, `--emit-lean` certificates** | `sw/test_stage2.py` |
 | **LibreLane 3.1.0 GDS/DRC/LVS** | **`28,177` stdcells, `3` macros, `42.80%` util, `1,847,473 µm` WL, `208,829` vias, `0` Route DRC, `0` Netgen LVS, `0` KLayout DRC, `10/10` `precheck` ✅** | CI `gds` `52909192744` (`63c1079`) |
-| **Drawn-GDS Probe Audit** | **`PASS`**, `clean_errors: []`, `28/28/28` `Metal4` stripes/macro, **`3/3` negative controls caught** | `v3_signoff_evidence` (`18311921265`) |
-| **3-PVT SDF & 256-Phase Sweep** | Workflow `.github/workflows/signoff_sdf.yaml` (`slow`/`typ`/`fast` @ `60 MHz` + `100 MHz` neg + `256`-phase OD glitch sweep) | `PENDING_CI_RUN` |
+| **Drawn-GDS Probe Audit** | **`PASS`**, `clean_errors: []`, `28/28/28` `Metal4` stripes/macro, **`3/3` negative controls caught**; **3-run determinism (`00a0e96`==`63c1079`==`351fafb`)** on `def`/`nl`/`pnl` | CI `gds` `52980005463` (`351fafb`) |
+| **3-PVT `IOPATH`-SDF & 256-Phase Sweep** | **`0` SDF errs, `56,575` `IOPATH` arcs / `27,797` cells: `slow 1260 ps PASS`, `typ 790–800 ps PASS`, `fast 510 ps PASS`, `100 MHz` neg `FAIL` (`0xA4`, `CFG_ERR=0x01`), `0/256` OD glitches** *(disclosed: Icarus 12 strips wire/check clauses)* | [evidence/sdf_signoff.json](evidence/sdf_signoff.json) / CI `52980005467` |
 
 ---
 

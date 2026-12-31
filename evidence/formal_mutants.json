@@ -1,0 +1,218 @@
+{
+  "status": "PASS",
+  "killed": 30,
+  "total": 30,
+  "kill_rate_pct": 100.0,
+  "results": [
+    {
+      "name": "M01_drop_raw_rst_clamp",
+      "suite": "chip_isolation",
+      "category": "CDC/Reset",
+      "status": "KILLED",
+      "sby_rc": 16
+    },
+    {
+      "name": "M02_drop_sync_rst_clamp",
+      "suite": "chip_isolation",
+      "category": "CDC/Reset",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M03_drop_all_rst_clamp",
+      "suite": "chip_isolation",
+      "category": "CDC/Reset",
+      "status": "KILLED",
+      "sby_rc": 16
+    },
+    {
+      "name": "M04_od_allows_high_out",
+      "suite": "chip_isolation",
+      "category": "OpenDrain",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M05_od_inverts_oe",
+      "suite": "chip_isolation",
+      "category": "OpenDrain",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M06_owner_clash_ignored",
+      "suite": "chip_isolation",
+      "category": "Isolation",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M07_imem_wr_while_run",
+      "suite": "core_isa",
+      "category": "SRAM",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M08_imem_no_err_flag",
+      "suite": "core_isa",
+      "category": "SRAM",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M09_sram_l0_rw_simultaneous",
+      "suite": "core_isa",
+      "category": "SRAM",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M10_host_ready_skip_holdoff",
+      "suite": "hostport",
+      "category": "CDC/SPI",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M11_host_ready_ignores_rst_sync",
+      "suite": "hostport",
+      "category": "CDC/Reset",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M12_spi_wr_before_ready",
+      "suite": "hostport",
+      "category": "CDC/SPI",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M13_spi_miso_leaks_before_ready",
+      "suite": "hostport",
+      "category": "CDC/SPI",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M14_crc32_wrong_poly",
+      "suite": "crc_equiv",
+      "category": "CRC",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M15_crc16_usb_wrong_poly",
+      "suite": "crc_equiv",
+      "category": "CRC",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M16_crc15_can_wrong_poly",
+      "suite": "crc_equiv",
+      "category": "CRC",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M17_crc_byte_wrong_dir",
+      "suite": "crc_equiv",
+      "category": "CRC",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M18_fifo_full_off_by_one",
+      "suite": "fifos",
+      "category": "FIFO",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M19_fjoin_tx_full_wrong",
+      "suite": "fifos",
+      "category": "FIFO",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M20_reflex_off_leaks_irq",
+      "suite": "reflex_ts",
+      "category": "Reflex",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M21_reflex_l1_crc_swap",
+      "suite": "reflex_ts",
+      "category": "Reflex",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M22_lct_reset_corrupt",
+      "suite": "lct_line",
+      "category": "LCT",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M23_pwm_channel_swap",
+      "suite": "pwm_deadtime",
+      "category": "PWM/DeadTime",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M24_tape_capture_no_err",
+      "suite": "tape_sram",
+      "category": "TapeSRAM",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M25_l1_imem_wr_while_run",
+      "suite": "tape_sram",
+      "category": "SRAM",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M26_tape_reserved_active",
+      "suite": "tape_sram",
+      "category": "TapeSRAM",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M27_wait_at_add_sub",
+      "suite": "pdl_bounds",
+      "category": "Timing/WAIT_AT",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M28_jmp9_mask_6bit",
+      "suite": "pdl_bounds",
+      "category": "ISA/JMP9",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M29_reset_sync_single_ff",
+      "suite": "reset_glitch",
+      "category": "CDC/Reset",
+      "status": "KILLED",
+      "sby_rc": 2
+    },
+    {
+      "name": "M30_owner_tape_bypass",
+      "suite": "owner_atomic",
+      "category": "Isolation",
+      "status": "KILLED",
+      "sby_rc": 2
+    }
+  ]
+}

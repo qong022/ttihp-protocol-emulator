@@ -1,0 +1,232 @@
+{
+  "frozen_gds_run_id": "52909192744",
+  "nl_sha256": "8f9623e87963f85e18b56f62486cbcfd0246a10159c802dfaf001cbb697ed726",
+  "stdcell_patch": {
+    "stdcell": {
+      "timing_checks_commented": 108,
+      "delayed_refs_bypassed": 59,
+      "patched_path": "/tmp/sdf_clean/sg13cmos5l_stdcell_icarus.v"
+    },
+    "sram512": {
+      "timing_checks_commented": 26,
+      "delayed_refs_bypassed": 14,
+      "patched_path": "/tmp/sdf_clean/RM_IHPSG13_1P_512x16_icarus.v"
+    },
+    "sram256": {
+      "timing_checks_commented": 26,
+      "delayed_refs_bypassed": 14,
+      "patched_path": "/tmp/sdf_clean/RM_IHPSG13_1P_256x16_icarus.v"
+    }
+  },
+  "sdf_sanitize_audit": {
+    "slow": {
+      "source": "/tmp/gds_logs/runs/wokwi/final/sdf/nom_slow_1p08V_125C/tt_um_sajitgazula_protocol_emu__nom_slow_1p08V_125C.sdf",
+      "mode": "max",
+      "cells_seen": 27801,
+      "cells_emitted": 27797,
+      "iopath_kept": 56575,
+      "iopath_merged_dups": 30648,
+      "sram_iopath_skipped": 48,
+      "cond_skipped": 32184,
+      "interconnect_skipped": 62328,
+      "timingcheck_skipped": 2635
+    },
+    "typ": {
+      "source": "/tmp/gds_logs/runs/wokwi/final/sdf/nom_typ_1p20V_25C/tt_um_sajitgazula_protocol_emu__nom_typ_1p20V_25C.sdf",
+      "mode": "typ",
+      "cells_seen": 27801,
+      "cells_emitted": 27797,
+      "iopath_kept": 56575,
+      "iopath_merged_dups": 30648,
+      "sram_iopath_skipped": 48,
+      "cond_skipped": 32184,
+      "interconnect_skipped": 62328,
+      "timingcheck_skipped": 2635
+    },
+    "fast": {
+      "source": "/tmp/gds_logs/runs/wokwi/final/sdf/nom_fast_1p32V_m40C/tt_um_sajitgazula_protocol_emu__nom_fast_1p32V_m40C.sdf",
+      "mode": "min",
+      "cells_seen": 27801,
+      "cells_emitted": 27797,
+      "iopath_kept": 56575,
+      "iopath_merged_dups": 30648,
+      "sram_iopath_skipped": 48,
+      "cond_skipped": 32184,
+      "interconnect_skipped": 62328,
+      "timingcheck_skipped": 2635
+    }
+  },
+  "raw_sdf_tail_sample": [
+    " )",
+    " (CELL",
+    "  (CELLTYPE \"sg13cmos5l_buf_4\")",
+    "  (INSTANCE wire1478)",
+    "  (DELAY",
+    "   (ABSOLUTE",
+    "    (IOPATH A X (0.222:0.223:0.224) (0.184:0.184:0.185))",
+    "   )",
+    "  )",
+    " )",
+    " (CELL",
+    "  (CELLTYPE \"sg13cmos5l_buf_4\")",
+    "  (INSTANCE wire652)",
+    "  (DELAY",
+    "   (ABSOLUTE",
+    "    (IOPATH A X (0.483:0.484:0.486) (0.249:0.262:0.275))",
+    "   )",
+    "  )",
+    " )",
+    ")"
+  ],
+  "limitation_disclosure": "Icarus Verilog 12 does not support $setuphold/$recrem timing checks, INTERCONNECT wire delays, or COND clauses; those are explicitly stripped from a TEMP copy and counted above. Standard IOPATH cell delays ARE annotated and simulated! Full-wire setup/hold timing signoff at 60 MHz (nom_slow Fmax 60.64 MHz / reg-reg 68.26 MHz) comes from OpenSTA.",
+  "corners": [
+    {
+      "label": "nom_slow_60mhz",
+      "sdf": "slow.sdf",
+      "period_ps": 16666,
+      "compile_rc": 0,
+      "compile_stderr_tail": "",
+      "run_rc": 0,
+      "sdf_error_count": 0,
+      "sdf_warnings_sample": [
+        "PERIOD_PS=16666 CHIP_ID=0xa6 MAGIC=50453300 RX_BYTE=0x5a CFG_ERR=0x00 SHOOT_THROUGH=0 SEEN_MASK=7 EDGE_CNT=27 EDGE_MIN_PS=1260 EDGE_MAX_PS=1260 SKEW_MAX_PS=0 ERRORS=0 RESULT=PASS",
+        "test/tb_sdf.v:294: $finish called at 107504033 (1ps)"
+      ],
+      "output_tail": "PERIOD_PS=16666 CHIP_ID=0xa6 MAGIC=50453300 RX_BYTE=0x5a CFG_ERR=0x00 SHOOT_THROUGH=0 SEEN_MASK=7 EDGE_CNT=27 EDGE_MIN_PS=1260 EDGE_MAX_PS=1260 SKEW_MAX_PS=0 ERRORS=0 RESULT=PASS\ntest/tb_sdf.v:294: $finish called at 107504033 (1ps)",
+      "parsed": {
+        "PERIOD_PS": "16666",
+        "CHIP_ID": "0xa6",
+        "MAGIC": "50453300",
+        "RX_BYTE": "0x5a",
+        "CFG_ERR": "0x00",
+        "SHOOT_THROUGH": "0",
+        "SEEN_MASK": "7",
+        "EDGE_CNT": "27",
+        "EDGE_MIN_PS": "1260",
+        "EDGE_MAX_PS": "1260",
+        "SKEW_MAX_PS": "0",
+        "ERRORS": "0",
+        "RESULT": "PASS"
+      },
+      "status": "PASS"
+    },
+    {
+      "label": "nom_typ_60mhz",
+      "sdf": "typ.sdf",
+      "period_ps": 16666,
+      "compile_rc": 0,
+      "compile_stderr_tail": "",
+      "run_rc": 0,
+      "sdf_error_count": 0,
+      "sdf_warnings_sample": [
+        "PERIOD_PS=16666 CHIP_ID=0xa6 MAGIC=50453300 RX_BYTE=0x5a CFG_ERR=0x00 SHOOT_THROUGH=0 SEEN_MASK=7 EDGE_CNT=27 EDGE_MIN_PS=790 EDGE_MAX_PS=800 SKEW_MAX_PS=0 ERRORS=0 RESULT=PASS",
+        "test/tb_sdf.v:294: $finish called at 107504033 (1ps)"
+      ],
+      "output_tail": "PERIOD_PS=16666 CHIP_ID=0xa6 MAGIC=50453300 RX_BYTE=0x5a CFG_ERR=0x00 SHOOT_THROUGH=0 SEEN_MASK=7 EDGE_CNT=27 EDGE_MIN_PS=790 EDGE_MAX_PS=800 SKEW_MAX_PS=0 ERRORS=0 RESULT=PASS\ntest/tb_sdf.v:294: $finish called at 107504033 (1ps)",
+      "parsed": {
+        "PERIOD_PS": "16666",
+        "CHIP_ID": "0xa6",
+        "MAGIC": "50453300",
+        "RX_BYTE": "0x5a",
+        "CFG_ERR": "0x00",
+        "SHOOT_THROUGH": "0",
+        "SEEN_MASK": "7",
+        "EDGE_CNT": "27",
+        "EDGE_MIN_PS": "790",
+        "EDGE_MAX_PS": "800",
+        "SKEW_MAX_PS": "0",
+        "ERRORS": "0",
+        "RESULT": "PASS"
+      },
+      "status": "PASS"
+    },
+    {
+      "label": "nom_fast_60mhz",
+      "sdf": "fast.sdf",
+      "period_ps": 16666,
+      "compile_rc": 0,
+      "compile_stderr_tail": "",
+      "run_rc": 0,
+      "sdf_error_count": 0,
+      "sdf_warnings_sample": [
+        "PERIOD_PS=16666 CHIP_ID=0xa6 MAGIC=50453300 RX_BYTE=0x5a CFG_ERR=0x00 SHOOT_THROUGH=0 SEEN_MASK=7 EDGE_CNT=27 EDGE_MIN_PS=510 EDGE_MAX_PS=510 SKEW_MAX_PS=0 ERRORS=0 RESULT=PASS",
+        "test/tb_sdf.v:294: $finish called at 107504033 (1ps)"
+      ],
+      "output_tail": "PERIOD_PS=16666 CHIP_ID=0xa6 MAGIC=50453300 RX_BYTE=0x5a CFG_ERR=0x00 SHOOT_THROUGH=0 SEEN_MASK=7 EDGE_CNT=27 EDGE_MIN_PS=510 EDGE_MAX_PS=510 SKEW_MAX_PS=0 ERRORS=0 RESULT=PASS\ntest/tb_sdf.v:294: $finish called at 107504033 (1ps)",
+      "parsed": {
+        "PERIOD_PS": "16666",
+        "CHIP_ID": "0xa6",
+        "MAGIC": "50453300",
+        "RX_BYTE": "0x5a",
+        "CFG_ERR": "0x00",
+        "SHOOT_THROUGH": "0",
+        "SEEN_MASK": "7",
+        "EDGE_CNT": "27",
+        "EDGE_MIN_PS": "510",
+        "EDGE_MAX_PS": "510",
+        "SKEW_MAX_PS": "0",
+        "ERRORS": "0",
+        "RESULT": "PASS"
+      },
+      "status": "PASS"
+    }
+  ],
+  "overspeed_100mhz_check": {
+    "label": "nom_slow_100mhz",
+    "sdf": "slow.sdf",
+    "period_ps": 10000,
+    "compile_rc": 0,
+    "compile_stderr_tail": "",
+    "run_rc": 0,
+    "sdf_error_count": 0,
+    "sdf_warnings_sample": [
+      "PERIOD_PS=10000 CHIP_ID=0xa4 MAGIC=50453300 RX_BYTE=0x5a CFG_ERR=0x01 SHOOT_THROUGH=0 SEEN_MASK=7 EDGE_CNT=27 EDGE_MIN_PS=1260 EDGE_MAX_PS=1260 SKEW_MAX_PS=0 ERRORS=2 RESULT=FAIL",
+      "test/tb_sdf.v:294: $finish called at 64505000 (1ps)"
+    ],
+    "output_tail": "PERIOD_PS=10000 CHIP_ID=0xa4 MAGIC=50453300 RX_BYTE=0x5a CFG_ERR=0x01 SHOOT_THROUGH=0 SEEN_MASK=7 EDGE_CNT=27 EDGE_MIN_PS=1260 EDGE_MAX_PS=1260 SKEW_MAX_PS=0 ERRORS=2 RESULT=FAIL\ntest/tb_sdf.v:294: $finish called at 64505000 (1ps)",
+    "parsed": {
+      "PERIOD_PS": "10000",
+      "CHIP_ID": "0xa4",
+      "MAGIC": "50453300",
+      "RX_BYTE": "0x5a",
+      "CFG_ERR": "0x01",
+      "SHOOT_THROUGH": "0",
+      "SEEN_MASK": "7",
+      "EDGE_CNT": "27",
+      "EDGE_MIN_PS": "1260",
+      "EDGE_MAX_PS": "1260",
+      "SKEW_MAX_PS": "0",
+      "ERRORS": "2",
+      "RESULT": "FAIL"
+    },
+    "status": "FAIL"
+  },
+  "reset_glitch_sweep_256": {
+    "label": "glitch_sweep_256",
+    "sdf": "typ.sdf",
+    "period_ps": 16666,
+    "compile_rc": 0,
+    "compile_stderr_tail": "",
+    "run_rc": 0,
+    "sdf_error_count": 0,
+    "sdf_warnings_sample": [
+      "test/tb_sdf.v:230: $finish called at 3781073751 (1ps)"
+    ],
+    "output_tail": "GLITCH_SWEEP_PHASES=256 GLITCH_COUNT=0 PERIOD_PS=16666 RESULT=PASS\ntest/tb_sdf.v:230: $finish called at 3781073751 (1ps)",
+    "parsed": {
+      "GLITCH_SWEEP_PHASES": "256",
+      "GLITCH_COUNT": "0",
+      "PERIOD_PS": "16666",
+      "RESULT": "PASS"
+    },
+    "status": "PASS"
+  },
+  "netlist_checks": {
+    "nl_top_module_present": true,
+    "nl_macro_instances": {
+      "RM_IHPSG13_1P_512x16_c2_bm_bist": 2,
+      "RM_IHPSG13_1P_256x16_c2_bm_bist": 1
+    },
+    "crc_unit_yosys_synth_equiv_rc": 0
+  }
+}
