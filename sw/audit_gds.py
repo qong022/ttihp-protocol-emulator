@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -40,9 +41,9 @@ LAYERS = {
 }
 
 EXPECTED_MACROS = {
-    "u_sram_l0": ("RM_IHPSG13_1P_512x16_c2_bm_bist", (1352.16, 11.34), (236.8, 191.34)),
-    "u_sram_l1": ("RM_IHPSG13_1P_512x16_c2_bm_bist", (1352.16, 502.74), (236.8, 191.34)),
-    "u_sram_tape": ("RM_IHPSG13_1P_256x16_c2_bm_bist", (1352.16, 291.06), (236.8, 118.78)),
+    "u_sram_l0": ("RM_IHPSG13_1P_512x16_c2_bm_bist", (1474.56, 11.34), (236.8, 191.34)),
+    "u_sram_l1": ("RM_IHPSG13_1P_512x16_c2_bm_bist", (1474.56, 502.74), (236.8, 191.34)),
+    "u_sram_tape": ("RM_IHPSG13_1P_256x16_c2_bm_bist", (1474.56, 291.06), (236.8, 118.78)),
 }
 
 
@@ -116,11 +117,12 @@ def parse_def_macro_pg(def_path: Path) -> Tuple[Dict[str, Dict[str, str]], List[
                 if f" {inst} " in f" {s} " or s.startswith(f"- {inst} "):
                     placements[inst] = s
 
-    # Extract SPECIALNETS VPWR/VGND instance pin bindings
+    # Extract SPECIALNETS VPWR/VGND instance pin bindings (handle escaped \! and wildcards)
     cur_net: Optional[str] = None
     in_spec = False
+    pair_re = re.compile(r"\(\s*([^\s)]+)\s+([^\s)]+)\s*\)")
     for line in text.splitlines():
-        s = line.strip()
+        s = line.strip().replace(r"\!", "!")
         if s.startswith("SPECIALNETS"):
             in_spec = True
             continue
@@ -132,15 +134,41 @@ def parse_def_macro_pg(def_path: Path) -> Tuple[Dict[str, Dict[str, str]], List[
         if s.startswith("- "):
             cur_net = s.split()[1]
         if cur_net in ("VPWR", "VGND"):
-            for inst in EXPECTED_MACROS:
-                for p in ("VDD!", "VDDARRAY!", "VSS!"):
-                    if f"( {inst} {p} )" in s:
-                        supply[inst][p] = cur_net
-                        rails.append((inst, f"{p}->{cur_net}"))
+            for inst_tok, pin_tok in pair_re.findall(s):
+                if pin_tok not in ("VDD!", "VDDARRAY!", "VSS!"):
+                    continue
+                if inst_tok in EXPECTED_MACROS:
+                    supply[inst_tok][pin_tok] = cur_net
+                    rails.append((inst_tok, f"{pin_tok}->{cur_net}"))
+                elif inst_tok == "*":
+                    for inst in EXPECTED_MACROS:
+                        supply[inst].setdefault(pin_tok, cur_net)
+                        rails.append((inst, f"{pin_tok}->{cur_net}"))
     return supply, rails, placements
 
 
-def audit_with_klayout(gds_path: Path, def_path: Optional[Path]) -> Dict[str, Any]:
+def parse_pnl_macro_pg(pnl_path: Path) -> Tuple[Dict[str, Dict[str, str]], List[Tuple[str, str]]]:
+    """Parse powered gate-level netlist (*.pnl.v) SRAM power pin bindings."""
+    text = pnl_path.read_text(encoding="utf-8", errors="replace")
+    supply: Dict[str, Dict[str, str]] = {k: {} for k in EXPECTED_MACROS}
+    rails: List[Tuple[str, str]] = []
+    for inst in EXPECTED_MACROS:
+        m = re.search(rf"\b{re.escape(inst)}\s*\((.*?)\)\s*;", text, re.DOTALL)
+        if not m:
+            continue
+        body = m.group(1)
+        for pin in ("VDD!", "VDDARRAY!", "VSS!"):
+            pm = re.search(rf"\.\\?{re.escape(pin)}\s*\(\s*([^)\s]+)\s*\)", body)
+            if pm:
+                net = pm.group(1).strip()
+                supply[inst][pin] = net
+                rails.append((inst, f"{pin}->{net}"))
+    return supply, rails
+
+
+def audit_with_klayout(
+    gds_path: Path, def_path: Optional[Path], pnl_path: Optional[Path] = None
+) -> Dict[str, Any]:
     import klayout.db as pya  # type: ignore
 
     layout = pya.Layout()
@@ -166,16 +194,48 @@ def audit_with_klayout(gds_path: Path, def_path: Optional[Path]) -> Dict[str, An
         inst: (cell in cell_names) for inst, (cell, _, _) in EXPECTED_MACROS.items()
     }
 
-    # Check VPWR vs VGND Metal4 overlap shorts inside top cell via DEF+GDS when DEF present
-    supply: Dict[str, Dict[str, str]] = {}
+    # Check drawn full-height Metal4 power stripes physically overlap each SRAM macro bbox
+    m4_idx = layout.find_layer(*LAYERS["Metal4"])
+    m4_stripes_per_macro: Dict[str, int] = {}
+    stripe_errors: List[str] = []
+    if m4_idx is not None and m4_idx >= 0:
+        m4_top = pya.Region(top.begin_shapes_rec(m4_idx))
+        for inst, (_, (mx, my), (mw, mh)) in EXPECTED_MACROS.items():
+            box = pya.Box(
+                int(round(mx / dbu)),
+                int(round(my / dbu)),
+                int(round((mx + mw) / dbu)),
+                int(round((my + mh) / dbu)),
+            )
+            hits = m4_top.interacting(pya.Region(box))
+            # Count distinct vertical stripe-like shapes spanning >= 90% of macro height
+            stripe_count = 0
+            for poly in hits.each():
+                pb = poly.bbox()
+                if (pb.top - pb.bottom) * dbu >= 0.9 * mh and (pb.right - pb.left) * dbu >= 1.5:
+                    stripe_count += 1
+            m4_stripes_per_macro[inst] = stripe_count
+            if stripe_count < 8:
+                stripe_errors.append(
+                    f"OPEN: {inst} has only {stripe_count} drawn Metal4 power stripes (>= 8 expected)"
+                )
+    else:
+        stripe_errors.append("OPEN: Metal4 layer (50/0) missing from GDS")
+
+    # Cross-check DEF SPECIALNETS and optional powered netlist (.pnl.v) bindings
+    supply: Dict[str, Dict[str, str]] = {k: {} for k in EXPECTED_MACROS}
     rails: List[Tuple[str, str]] = []
     placements: Dict[str, Any] = {}
     if def_path and def_path.is_file():
         supply, rails, placements = parse_def_macro_pg(def_path)
-    else:
-        supply = {k: {} for k in EXPECTED_MACROS}
+    if pnl_path and pnl_path.is_file():
+        pnl_sup, pnl_rails = parse_pnl_macro_pg(pnl_path)
+        for inst, pins in pnl_sup.items():
+            for pin, net in pins.items():
+                supply[inst].setdefault(pin, net)
+        rails.extend(pnl_rails)
 
-    clean_errors = check_macro_pg_connectivity(supply, rails, [])
+    clean_errors = check_macro_pg_connectivity(supply, rails, []) + stripe_errors
     neg = run_negative_controls(
         {
             "u_sram_l0": {"VDD!": "VPWR", "VDDARRAY!": "VPWR", "VSS!": "VGND"},
@@ -190,10 +250,12 @@ def audit_with_klayout(gds_path: Path, def_path: Optional[Path]) -> Dict[str, An
         "status": "PASS" if (not clean_errors and all_neg_caught and all(macro_cells_found.values())) else "FAIL",
         "gds_path": str(gds_path),
         "def_path": str(def_path) if def_path else "MISSING",
+        "pnl_path": str(pnl_path) if pnl_path else "MISSING",
         "top_cell": top.name,
         "die_bbox_um": [die_w, die_h],
         "layer_shape_counts": layer_shapes,
         "macro_cells_present": macro_cells_found,
+        "metal4_stripes_per_macro": m4_stripes_per_macro,
         "def_placements_found": placements,
         "clean_errors": clean_errors,
         "negative_controls": neg,
@@ -204,6 +266,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Drawn-GDS probe & negative-control auditor.")
     parser.add_argument("--gds", type=Path, default=None)
     parser.add_argument("--def-file", type=Path, default=None)
+    parser.add_argument("--pnl-file", type=Path, default=None)
     parser.add_argument("--out", type=Path, default=Path("evidence/gds_probe_audit.json"))
     parser.add_argument("--self-test", action="store_true", help="Run logic negative controls only")
     parser.add_argument("--require-klayout", action="store_true")
@@ -238,7 +301,7 @@ def main() -> None:
         print(f"ERROR: GDS file not found: {args.gds}", file=sys.stderr)
         sys.exit(2)
 
-    report = audit_with_klayout(args.gds, args.def_file)
+    report = audit_with_klayout(args.gds, args.def_file, args.pnl_file)
     args.out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
     sys.exit(0 if report["status"] == "PASS" else 1)

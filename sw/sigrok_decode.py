@@ -47,23 +47,29 @@ def write_vcd(path: Path, signals: List[str], samples: List[Tuple[int, int]], ti
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def export_uart_vcd(out_dir: Path) -> Tuple[Path, List[int]]:
+def export_uart_vcd(out_dir: Path) -> Tuple[Path, Path, List[int]]:
     prog = assemble_file(Path("programs/uart_tx_rx.asm"))
     payload = [0x54, 0x54]  # "TT"
     sim = ProtocolSim(prog)
     for b in payload:
         sim.lanes[0].push_tx(b)
     samples: List[Tuple[int, int]] = []
-    # Decimate by 4 clk for compact VCD (15 MHz sampling -> ~130x oversampling of 115200 baud)
+    csv_lines: List[str] = ["tx"]
+    # Exact 60 MHz -> 6.000 MHz CSV (10-clk decimation, zero rounding drift)
+    # and exact 1ps-timescale VCD (16667 ps/clk) for Surfer/GTKWave inspection.
     for c in range(14_000):
         sim.step()
+        out, oe = sim.get_uio_outputs()
+        tx = (out & 1) if (oe & 1) else 1
         if (c % 4) == 0:
-            out, oe = sim.get_uio_outputs()
-            tx = (out & 1) if (oe & 1) else 1
-            samples.append((c * 17, tx))  # ~16.67 ns rounded for integer VCD ticks
+            samples.append((c * 16667, tx))
+        if (c % 10) == 0:
+            csv_lines.append(str(tx))
     vcd = out_dir / "uart_tx.vcd"
-    write_vcd(vcd, ["tx"], samples)
-    return vcd, payload
+    csv_path = out_dir / "uart_tx.csv"
+    write_vcd(vcd, ["tx"], samples, timescale="1ps")
+    csv_path.write_text("\n".join(csv_lines) + "\n", encoding="utf-8")
+    return vcd, csv_path, payload
 
 
 def main() -> None:
@@ -72,23 +78,31 @@ def main() -> None:
     args = parser.parse_args()
     args.out_dir.mkdir(parents=True, exist_ok=True)
 
-    uart_vcd, payload = export_uart_vcd(args.out_dir)
+    uart_vcd, uart_csv, payload = export_uart_vcd(args.out_dir)
     has_sigrok = shutil.which("sigrok-cli") is not None
     report: Dict[str, object] = {
         "sigrok_installed": has_sigrok,
         "uart_vcd": str(uart_vcd).replace("\\", "/"),
+        "uart_csv": str(uart_csv).replace("\\", "/"),
         "uart_expected": [f"0x{b:02X}" for b in payload],
     }
     if has_sigrok:
         proc = subprocess.run(
-            ["sigrok-cli", "-i", str(uart_vcd), "-I", "vcd", "-P", "uart:rx=tx:baudrate=115200", "-A", "uart=rx-data"],
+            [
+                "sigrok-cli",
+                "-i", str(uart_csv),
+                "-I", "csv:header=yes:column_formats=l:samplerate=6000000",
+                "-P", "uart:rx=tx:baudrate=115200",
+                "-A", "uart=rx-data",
+            ],
             capture_output=True,
             text=True,
             timeout=30,
         )
         report["uart_sigrok_rc"] = proc.returncode
         report["uart_sigrok_out"] = proc.stdout.strip()
-        report["status"] = "PASS" if ("54" in proc.stdout and proc.returncode == 0) else "CHECK_OUTPUT"
+        report["uart_sigrok_stderr"] = proc.stderr.strip()
+        report["status"] = "PASS" if (proc.stdout.count("54") >= 2 and proc.returncode == 0) else "CHECK_OUTPUT"
     else:
         report["status"] = "SKIP_NO_SIGROK"
     (args.out_dir / "sigrok_report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

@@ -231,6 +231,12 @@ async def test_spi_loader_chip_id_and_regs(dut):
     assert rb == [0x34, 0x12, 0xCD, 0xAB], f"Tape SRAM readback mismatch: {rb}"
 
     # Verify IMEM write-while-running triggers CONFIG_ERR[0]
+    # Preload JMP 0 (0x7000) into L0[0] so Lane 0 never fetches uninitialized
+    # 16'hXXXX words from the behavioral SRAM model during gate-level simulation.
+    await spi_write(dut, REG_L0_IMEM_ADDR_HI, [0x00])
+    await spi_write(dut, LANE_BASE[0] + OFF_IMEM_ADDR, [0x00])
+    await spi_write(dut, LANE_BASE[0] + OFF_IMEM_DATA_LO, [0x00, 0x70])
+    await spi_write(dut, REG_CMD_STROBE, [0x15])
     await spi_write(dut, REG_CONFIG_ERR, [0xFF])
     await spi_write(dut, REG_GLOBAL_CTRL, [0x01])
     await spi_write(dut, LANE_BASE[0] + OFF_IMEM_DATA_LO, [0x00, 0x00])

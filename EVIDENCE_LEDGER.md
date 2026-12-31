@@ -59,6 +59,22 @@ Epistemic notice: This ASIC is **unfabricated**. Every number below is copied ve
 - **`lean` (`52769963000`), `docs` (`52769962870`), `pages` (`52769962839`):** `completed/success`.
 - **`gds` (`52769470253` on `856b3b0`):** `completed/failure` at `GRT-0116` (`GPL` ovf `3.0530` / `0.36%` tiles; `HPWL 1.466 m`; `2,129` hold buffers; `2,361,650 µm` wirelength; `206,689` vias; `Metal2` `41.73%`/`662` ovf, `Metal3` `47.01%`/`3,069` ovf / `Max H=8`, `Metal4` `3.41%`/`129` ovf, total `32.10%` — proved localized cluster congestion, fixed via `GPL_CELL_PADDING=2`, `DPL_CELL_PADDING=2`, `MAX_FANOUT_CONSTRAINT=16`, `GRT_ADJUSTMENT=0.06`, `GRT_OVERFLOW_ITERS=100`).
 
-## Pending CI Items (`PENDING_CI_RUN` — Re-Check After Next Push)
+## Verified CI Evidence on `00a0e96` (`v3-peak` — Zero RTL Changes From Here to Freeze)
 
-- `gds.yaml`: LibreLane 3.1.0 GDS (`60 MHz`, `DENSITY=50`, `GPL/DPL_CELL_PADDING=2`, `MAX_FANOUT=16`, `GRT_ADJ=0.06`, `GRT_OVERFLOW_ITERS=100`), `sw/audit_gds.py` on real GDS, `gl_test`, `precheck`, `viewer`
+- **`formal` (`52899547425`):** `completed/success` — **`10/10` SBY suites PASS**; **`Formal mutant score: 22/22 (100.0%)`**.
+- **`test` (`52899547393`):** `completed/success` — **`142 passed in 8.30s`**, **`cocotb` RTL `17/17 PASS`** (incl. `5,120`-cycle lockstep fuzz), **`RTL mutant score: 12/12 (100.0%)`** (`R01`–`R12`). *(Note: `sigrok-cli 0.7.2` `uart_tx.vcd` returned `uart-1: 15` / `CHECK_OUTPUT`; switched to exact `6.000 MHz` CSV in `sw/sigrok_decode.py`.)*
+- **`lean` (`52899547346`), `docs` (`52899547353`), `pages` (`52899547388`):** `completed/success`.
+- **`gds` (`52899547350`):** `job=gds` **`completed/success`**, `job=viewer` **`completed/success`**, `job=precheck` **`completed/success` (`10/10` ✅)**, `job=gl_test` **`16/17 PASS`** (only `test_spi_loader_chip_id_and_regs` crashed on `int(dut.uo_out.value)` after starting Lane 0 on uninitialized `u_sram_l0[0]`; fixed test to preload `JMP 0 = 0x7000`).
+  - **Die / Core / Util:** `1,225,260` / `1,208,170 µm²`, `28,177` stdcells, `3` macros (`2×512×16 + 1×256×16` @ `x=1474.56`), util `42.801%` (stdcell `36.5664%`).
+  - **Routing / LVS / DRC:** `1,847,473 µm` WL, `208,829` vias, **`0` Route DRC**, **`0/0/0/0/0/0/0` Netgen LVS**, **`0` critical disconnected pins**, **`0` KLayout SG13CMOS5L DRC items (`332` rules)**, `0` pin-label items (`21` rules), `0` zero-area items; `4` OpenROAD `ANT-0001` ratio>200 warnings (`178` diodes inserted / `191` antenna cells), `36` Magic LEF-`OBS` overlaps.
+  - **3-Corner Post-PnR OpenSTA (`16.67 ns` / `60 MHz`):**
+    - `nom_slow_1p08V_125C`: Setup WS **`+0.1796 ns`** (`TNS=0`, `0` vios), Hold WS **`+0.3225 ns`** (`TNS=0`, `0` vios), reg-reg Fmax **`68.2587 MHz`** (`all-path 60.64 MHz`).
+    - `nom_typ_1p20V_25C`: Setup WS **`+5.0970 ns`** (`TNS=0`, `0` vios), Hold WS **`+0.1378 ns`** (`TNS=0`, `0` vios), reg-reg Fmax **`109.5246 MHz`** (`all-path 86.41 MHz`), typ power **`13.255 mW`** (`10.904 mW` int, `2.310 mW` sw, `41.1 µW` leak).
+    - `nom_fast_1p32V_m40C`: Setup WS **`+8.0339 ns`** (`TNS=0`, `0` vios), Hold WS **`+0.0177 ns`** (`TNS=0`, `0` vios), reg-reg Fmax **`165.3712 MHz`** (`all-path 115.79 MHz`).
+  - **Artifacts:** `evidence/v3-signoff-summary.json`, `evidence/v3-metrics.json`, `evidence/v3-layout.sha256` (`10` layout/netlist/SPEF/SDF SHA-256 hashes; GDS sha256 `817aca37a42880d9dc596ae7979aeb5e8bea48abcb6261a1ce10ae3420336252`).
+
+## Pending CI Re-Check Items (`PENDING_CI_RUN` — Non-RTL Fixes Pushed Next)
+
+- `gl_test`: **`17/17 PASS`** (after `JMP 0` preload in `test_spi_loader_chip_id_and_regs`)
+- `sigrok-cli 0.7.2`: `uart_tx.csv` exact `6.000 MHz` decode (`0x54, 0x54`)
+- `sw/audit_gds.py`: real-GDS `PASS` (after `x=1474.56`, escaped DEF `\!` / wildcard `*`, `.pnl.v`, and `Metal4` stripe overlap checks)

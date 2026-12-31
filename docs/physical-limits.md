@@ -6,7 +6,7 @@
 
 | Parameter | Limit / Contract | Notes |
 | --- | --- | --- |
-| Target system clock | `60 MHz` (`16.67 ns` period) | Nominal RP2350 demo-board target; exact closure across 3 PVT corners is `PENDING_CI_RUN` |
+| Target system clock | `60 MHz` (`16.67 ns` period) | Closed across all 3 PVT corners on `00a0e96` (`0` setup / `0` hold vios; `68.26 MHz` slow reg-reg) |
 | External clock slew | Sharp 3.3 V rail-to-rail edge on TT `clk` | Slow edges increase jitter and degrade `WAIT_AT`/`TS` `16.67 ns` resolution |
 | I/O voltage domain | Tiny Tapeout 3.3 V digital CMOS I/O (muxed) | Internal core logic & SRAM macros run at `1.2 V` (`1.08–1.32 V` PVT corners) |
 | Digital-only boundary | **No analog PHYs on-die** | USB-LS, 10BASE-T, CAN, I²C, and 1-Wire require external passive/transceiver networks below |
@@ -34,5 +34,6 @@ Because all `uio[7:0]` / `uo_out[7:0]` / `ui_in[7:0]` pins are plain 3.3 V digit
 1. **No analog electrical signoff:** Digital simulations, `sigrok-cli` decoding, OpenOCD JTAG IDCODE scan, and Ethernet ARP frame responder tests validate **protocol logic only**, never analog PHYs, SI/PI, ESD, or EMI.
 2. **Experimental SRAM Metal4 power routing:** `Project.ExtendPowerStripes` (`odb_stripes.py`) matches the official `TinyTapeout/ttihp-cmos5l-sram-example` single-layer `Metal4` stripe scheme, which Tiny Tapeout itself explicitly warns has not yet been silicon-proven on `ihp-sg13cmos5l`.
 3. **SRAM corner temperature mismatch:** Stdcell fast Liberty is `m40C`, while IHP SRAM fast Liberty is `m55C` (`nom_fast_1p32V_m40C` paired with `*_fast_1p32V_m55C.lib` via wildcard `*_fast_*`).
-4. **Magic DRC skipped in LibreLane (`RUN_MAGIC_DRC: 0`):** Standard practice for IHP SRAM macros on Tiny Tapeout because Magic flags false internals on the SRAM GDS; full **KLayout DRC** runs in Tiny Tapeout `precheck`.
-5. **Local EDA gap:** `iverilog`, `verilator`, `yosys`, `sby`, `klayout`, `netgen`, and `sigrok-cli` are not installed on the local Windows host (`~0.98 GiB` free RAM); those checks run in GitHub Actions Linux workflows (`.github/workflows/{test,formal,gds}.yaml`).
+4. **Magic DRC / `OpenROAD.IRDropReport` waived with explicit evidence:** `RUN_MAGIC_DRC: 0` (standard for IHP SRAM macros on Tiny Tapeout; Magic reports `36` LEF-`OBS` overlaps at `VDD!`/`VDDARRAY!` breaks); `"OpenROAD.IRDropReport": null` (OpenROAD 26Q4 PSM flags those exact same 12 `Metal4` `OBS` bars across 4 array stripes × 3 SRAMs, `0` signal-net hits). Real GDS signoff passed **`0` Route DRC**, **`0/0/0/0/0/0/0` Netgen LVS**, and **`0` KLayout SG13CMOS5L DRC items across all 332 rules** (`10/10` Tiny Tapeout `precheck` ✅).
+5. **Remaining OpenROAD antenna ratio warnings (`4`):** `48-openroad-checkantennas-1` on `00a0e96` reported `4` `ANT-0001` ratio > 200 warnings (`_05842_`, `_16177_`, `u_xbar.next_pad_out[2]`, `u_xbar.next_pad_out[5]`) after inserting `178` diodes (`191` antenna cells in `metrics.json`); KLayout SG13CMOS5L precheck DRC remained **`0`** items.
+6. **Local EDA gap:** `iverilog`, `verilator`, `yosys`, `sby`, `klayout`, `netgen`, and `sigrok-cli` are not installed on the local Windows host (`~0.98 GiB` free RAM); those checks run in GitHub Actions Linux workflows (`.github/workflows/{test,formal,gds}.yaml`).

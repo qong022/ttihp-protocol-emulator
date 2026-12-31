@@ -91,8 +91,9 @@ jobs:
         run: |
           GDS_FILE=$(ls tt_submission/*.gds* 2>/dev/null | head -n 1 || true)
           DEF_FILE=$(find runs/wokwi/final -name '*.def' 2>/dev/null | head -n 1 || true)
+          PNL_FILE=$(find runs/wokwi/final -name '*.pnl.v' 2>/dev/null | head -n 1 || true)
           if [ -n "$GDS_FILE" ] && python3 -c "import klayout.db" 2>/dev/null; then
-            python3 sw/audit_gds.py --gds "$GDS_FILE" ${DEF_FILE:+--def-file "$DEF_FILE"} --out evidence/gds_probe_audit.json || true
+            python3 sw/audit_gds.py --gds "$GDS_FILE" ${DEF_FILE:+--def-file "$DEF_FILE"} ${PNL_FILE:+--pnl-file "$PNL_FILE"} --out evidence/gds_probe_audit.json || true
           else
             python3 sw/audit_gds.py --self-test --out evidence/gds_probe_audit.json || true
           fi

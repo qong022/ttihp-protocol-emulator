@@ -24,14 +24,14 @@ To eliminate the `2,048` instruction-memory flip-flops used in `v2-submitted` (`
 
 | Instance | Macro | Size (µm) | Raw Area (µm²) | Location (µm) | Orient | Purpose |
 | --- | --- | --- | --- | --- | --- | --- |
-| `u_sram_l0` | `RM_IHPSG13_1P_512x16_c2_bm_bist` | `236.8 × 191.34` | `45,309.3` | `[1352.16, 11.34]` | `FS` | Lane 0 IMEM (`512 × 16`) |
-| `u_sram_tape` | `RM_IHPSG13_1P_256x16_c2_bm_bist` | `236.8 × 118.78` | `28,127.1` | `[1352.16, 291.06]` | `N` | Shared RLE Capture / Replay (`256 × 16`, `512 B`) |
-| `u_sram_l1` | `RM_IHPSG13_1P_512x16_c2_bm_bist` | `236.8 × 191.34` | `45,309.3` | `[1352.16, 502.74]` | `N` | Lane 1 IMEM (`512 × 16`) |
+| `u_sram_l0` | `RM_IHPSG13_1P_512x16_c2_bm_bist` | `236.8 × 191.34` | `45,309.3` | `[1474.56, 11.34]` | `FS` | Lane 0 IMEM (`512 × 16`) |
+| `u_sram_tape` | `RM_IHPSG13_1P_256x16_c2_bm_bist` | `236.8 × 118.78` | `28,127.1` | `[1474.56, 291.06]` | `N` | Shared RLE Capture / Replay (`256 × 16`, `512 B`) |
+| `u_sram_l1` | `RM_IHPSG13_1P_512x16_c2_bm_bist` | `236.8 × 191.34` | `45,309.3` | `[1474.56, 502.74]` | `N` | Lane 1 IMEM (`512 × 16`) |
 
 - **Total raw SRAM area:** `118,745.7 µm²` (**`9.83%`** of core area `1,208,172.7 µm²`).
-- **With `15/20 µm` macro halo:** `165,805.5 µm²` (**`13.72%`** of core area).
-- **Single right-edge X-column routing architecture:** Stacking all 3 macros at `x = 1352.16 µm` (`3.36 + 30 × 44.96 = 2.88 + 2811 × 0.48` exact `CoreSite` & `Metal4` PDN stripe match) cuts `Metal4` SRAM stripe blockage **in half** compared to the prior 2-column layout (which timed out in DRT at `8,703` violations on `f8575d2`), leaves `1,349.28 µm` (`78.5%` of core width) completely open directly facing all 43 TT `Metal4` pins (`x = 29.76..191.04 µm`), and preserves `88.38 µm` (`l0→tape`) and `92.90 µm` (`tape→l1`) vertical escape channels plus `132.32 µm` on the far right.
-- **LibreLane 3.1.0 routability knobs:** `PL_TARGET_DENSITY_PCT: 42`, `FP_MACRO_HORIZONTAL_HALO: 15`, `FP_MACRO_VERTICAL_HALO: 20`, `GRT_MACRO_EXTENSION: 2`, `GRT_ADJUSTMENT: 0.25`, `GRT_ALLOW_CONGESTION: 0`, `DRT_OPT_ITERS: 32`, `EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER: false`.
+- **With `12/16 µm` macro halo:** `157,108.8 µm²` (`13.00%` approx. single-edge haloed envelope).
+- **Single flush-right X-column routing architecture (`D018`/`D019`):** Stacking all 3 macros flush-right at `x = 1474.56 µm` (`2.88 + 3066 × 0.48` exact `CoreSite`; right edge `1711.36 <= 1721.28`, `9.92 µm < 12 µm` halo → zero placeable strip behind SRAMs) eliminated all 34 horizontal `Metal4` crossing nets seen at `x = 1352.16`, leaving `1,471.68 µm` (`85.6%` of core width) completely open directly facing all 43 TT `Metal4` pins (`x = 29.76..191.04 µm`), and preserving `88.38 µm` (`l0→tape`) and `92.90 µm` (`tape→l1`) vertical escape channels.
+- **LibreLane 3.1.0 routability knobs:** `PL_TARGET_DENSITY_PCT: 50`, `GPL_CELL_PADDING: 2`, `DPL_CELL_PADDING: 2`, `PL_RESIZER_HOLD_SLACK_MARGIN: 0.03`, `FP_MACRO_HORIZONTAL_HALO: 12`, `FP_MACRO_VERTICAL_HALO: 16`, `GRT_MACRO_EXTENSION: 2`, `GRT_ADJUSTMENT: 0.05`, `GRT_ALLOW_CONGESTION: 1`, `DRT_OPT_ITERS: 32`, `EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER: false`, `"OpenROAD.IRDropReport": null`.
 - **Metal stack & pin clearance:** All 3 SRAM LEFs use strictly `Metal1–Metal4`, matching SG13CMOS5L's user routing layers (`TopMetal1` is reserved for chip-level power).
 - **Mux congestion reduction:** `src/lct_unit.v` shares a single 32:1×8 read mux per LUT bank via `host_rd_mode = !lane_en` (50% fewer readback muxes); `src/tt_um_sajitgazula_protocol_emu.v` splits the flat 100-line readback mux into localized 8-bit page sub-muxes feeding a 6:1 page select.
 - **Exact `Metal4` PDN stripe alignment:**
@@ -46,21 +46,21 @@ To eliminate the `2,048` instruction-memory flip-flops used in `v2-submitted` (`
 - **Corner pairing note:** Stdcell fast corner in `ihp-sg13cmos5l` is `nom_fast_1p32V_m40C`, while SRAM fast Liberty file is `*_fast_1p32V_m55C.lib`; `src/config.json` maps it via wildcard `*_fast_*` (`*_slow_*` = `1p08V_125C`, `*_typ_*` = `1p20V_25C`).
 
 ```text
-y=706.86 ┌────────────────────────────────────────────────────┬────────────┬──────┐
-         │                                                    │ u_sram_l1  │      │
-         │                                                    │ 512x16 (N) │      │
-         │          Open Stdcell & Routing Highway            ├────────────┤      │
-         │           (1349.28 x 703.08 um, 78.5%)             │  92.9 um   │      │
-         │                                                    ├────────────┤132 um│
-         │       Direct access to all 43 TT Metal4 pins       │u_sram_tape │right │
-         │         (x = 29.76..191.04 um, unobstructed)       │ 256x16 (N) │      │
-         │                                                    ├────────────┤      │
-         │       Dual Lanes · LCT · Reflex · CRC-32 · SPI     │  88.4 um   │      │
-         │                                                    ├────────────┤      │
-         │                                                    │ u_sram_l0  │      │
-         │                                                    │ 512x16 (FS)│      │
-y=3.78   └────────────────────────────────────────────────────┴────────────┴──────┘
-x=2.88                                                     1352.16      1588.96 1721.28
+y=706.86 ┌──────────────────────────────────────────────────────────┬────────────┬─┐
+         │                                                          │ u_sram_l1  │ │
+         │                                                          │ 512x16 (N) │ │
+         │             Open Stdcell & Routing Highway               ├────────────┤ │
+         │              (1471.68 x 703.08 um, 85.6%)                │  92.9 um   │ │
+         │                                                          ├────────────┤9│
+         │          Direct access to all 43 TT Metal4 pins          │u_sram_tape │.│
+         │            (x = 29.76..191.04 um, unobstructed)          │ 256x16 (N) │9│
+         │                                                          ├────────────┤u│
+         │          Dual Lanes · LCT · Reflex · CRC-32 · SPI        │  88.4 um   │m│
+         │                                                          ├────────────┤ │
+         │                                                          │ u_sram_l0  │ │
+         │                                                          │ 512x16 (FS)│ │
+y=3.78   └──────────────────────────────────────────────────────────┴────────────┴─┘
+x=2.88                                                           1474.56    1711.36 1721.28
 ```
 
 ## 3. 60 MHz Fetch Pipeline & 4-Entry Loop History Buffer
@@ -87,6 +87,6 @@ Because `RM_IHPSG13_1P_256x16` slow-corner `A_DOUT` `cell_rise` is `4.9940–5.3
 - **Registered inter-lane sync:** `peer_sync_pulse` is registered in `protocol_lane.v` (fixing v2's combinational pulse path).
 - **Atomic `PIN_OWNER[15:0]`:** 2 bits per `uio[i]` (`00`=free, `01`=Lane 0, `10`=Lane 1, `11`=Tape/Host). Default reset `16'hAA55` (`uio[3:0]`=Lane 0, `uio[7:4]`=Lane 1). Drives violating ownership are masked off and latch `CONFIG_ERR[4]`.
 
-## 5. Post-Layout & Physical Metrics Status
+## 5. Post-Layout & Physical Metrics Status (`00a0e96`, CI `52899547350`)
 
-Actual LibreLane/OpenSTA/DRC/LVS/SDF metrics for `v3-peak` are **`PENDING_CI_RUN`** on the upcoming push of `v3-peak` (see `EVIDENCE_LEDGER.md` and `sw/extract_signoff.py` in `.github/workflows/gds.yaml`). Previous baseline `v2-submitted` (`6fcb0f4`, CI run `52224965094`) passed `gds`, `gl_test`, `viewer`, and `precheck`, with inner artifact metrics blocked behind unauthenticated HTTP 401/403.
+Verified from `runs/wokwi/final/metrics.json` & `precheck_reports`: `28,177` stdcells, `3` macros, `42.801%` utilization (`36.5664%` stdcell), `1,847,473 µm` wirelength, `208,829` vias, **`0` Route DRC**, **`0/0/0/0/0/0/0` Netgen LVS**, **`0` KLayout SG13CMOS5L DRC items (332 rules)**, **`10/10` Tiny Tapeout `precheck` ✅**, **`13.255 mW` typ power**, and **`0` setup / `0` hold violations across all 3 PVT corners @ 60 MHz** (`reg-reg` Fmax: `68.2587 MHz` slow / `109.5246 MHz` typ / `165.3712 MHz` fast). See [EVIDENCE_LEDGER.md](../EVIDENCE_LEDGER.md) and [docs/verification.md](verification.md).
