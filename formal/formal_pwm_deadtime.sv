@@ -14,9 +14,9 @@ module formal_pwm_deadtime (
     input  wire [3:0]  l1_out_val,
     input  wire [3:0]  l1_out_oe
 );
-    // Map uio[0] = L0_0 (high-side), uio[1] = L0_1 (low-side), push-pull, owned by Lane 0
+    // Map uio[0] = L0_0 (high-side), uio[1] = L0_1 (low-side), pins 2..7 idle (4'hF), push-pull, owned by Lane 0
     wire [7:0]  od_mask   = 8'h00;
-    wire [31:0] xbar_sel  = 32'h0000_0010;
+    wire [31:0] xbar_sel  = 32'hFFFF_FF10;
     wire [15:0] pin_owner = 16'h0005;
 
     wire        rst_sync_n, owner_clash;

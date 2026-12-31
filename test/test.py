@@ -1032,7 +1032,7 @@ done1:
 
     await load_program(dut, prog_a, start_mask=0x03)
     await ClockCycles(dut.clk, 20)
-    assert ((int(dut.uo_out.value) >> 2) & 1) == 1  # Lane 1 IRQ fired from Program A
+    assert ((int(dut.uo_out.value) >> 3) & 1) == 1  # Lane 1 IRQ (uo_out[3]) fired from Program A
 
     mon = cocotb.start_soon(carrier_mon())
     await ClockCycles(dut.clk, 40)
@@ -1051,7 +1051,7 @@ done1:
 
     for _ in range(20):
         await ClockCycles(dut.clk, 5)
-        if ((int(dut.uo_out.value) >> 2) & 1) == 1:
+        if ((int(dut.uo_out.value) >> 3) & 1) == 1:
             break
     await ClockCycles(dut.clk, 30)
     stop_mon = True
@@ -1136,7 +1136,7 @@ async def test_jtag_idcode_and_pwm_deadtime(dut):
     await load_program(dut, prog_jt, start_mask=0x01)
     for _ in range(40):
         await ClockCycles(dut.clk, 50)
-        if ((int(dut.uo_out.value) >> 1) & 1) == 1:
+        if ((int(dut.uo_out.value) >> 2) & 1) == 1:  # Lane 0 IRQ (uo_out[2], active-HIGH)
             break
     stop_tap = True
     await tap

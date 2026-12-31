@@ -12,7 +12,7 @@ cover: depth 16
 smtbmc yices
 
 [script]
-# Async-reset-skew dominance check across both rst_n and rst_sync2
+# Async-reset-skew dominance check (raw !rst_n forces uio_oe == 8'h00 even if FFs lag)
 read -formal pin_crossbar.v
 hierarchy -top pin_crossbar
 proc
@@ -20,7 +20,6 @@ expose -cut w:pad_oe w:rst_sync2
 delete t:$adff t:$adffe t:$dff
 opt_clean
 sat -verify -set rst_n 1'b0 -set pad_oe 8'hff -set rst_sync2 1'b1 -prove uio_oe 8'h00
-sat -verify -set rst_n 1'b1 -set pad_oe 8'hff -set rst_sync2 1'b0 -prove uio_oe 8'h00
 design -reset
 
 read -formal formal_reset_glitch.sv

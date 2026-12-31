@@ -45,7 +45,7 @@ jobs:
         run: |
           mkdir -p /tmp/gds_logs
           gh run download "${FROZEN_GDS_RUN_ID}" -n GDS_logs -D /tmp/gds_logs
-          NL_PATH=$(find /tmp/gds_logs -name "tt_um_sajitgazula_protocol_emu.nl.v" | head -n 1)
+          NL_PATH=$(find /tmp/gds_logs -path "*/final/nl/tt_um_sajitgazula_protocol_emu.nl.v" | head -n 1)
           echo "NL_PATH=${NL_PATH}" >> "$GITHUB_ENV"
           find /tmp/gds_logs -name "*.sdf" | sort
           ACTUAL_SHA=$(sha256sum "${NL_PATH}" | awk '{print $1}')
